@@ -1,33 +1,48 @@
 # LearnPath
 
-**LearnPath** is an interactive, responsive Python learning workspace built with pure HTML, CSS, and JavaScript. It helps beginners study core Python concepts with structured notes, practice quizzes, spaced-repetition review, streaks, and study reminders — with all progress saved locally in the browser.
+**LearnPath** is an interactive, responsive **Python & DSA** learning workspace built with pure HTML, CSS, and JavaScript. It combines structured notes, Time/Space complexity breakdowns, practice quizzes, spaced-repetition review, streaks, and study reminders — with zero build step and all progress saved locally in the browser.
+
+## Project Structure
+
+```text
+LearnPath/
+├── index.html        # Semantic layout, modals, and navigation
+├── styles.css        # Design tokens, responsive grids, Light/Dark themes, track & DSA pills
+├── app.js            # Multi-track state, quiz engine, reminder calendar, notifications, tutor
+├── data/
+│   ├── python.js     # Python track (21 topics, 42 questions, quick notes, resources)
+│   └── dsa.js        # DSA track (15 topics, 30 questions, complexity metadata, cheat sheet)
+├── README.md
+└── .gitignore
+```
+
+Adding a future track (such as **HTML** or **Java**) only requires adding a new file under `data/` and registering its ID in `TRACK_ORDER` inside `app.js`.
 
 ## Features
 
-- **Dashboard & Personalization**
-  - Time-of-day personalized greeting, avatar initials, role/focus label, and daily topic goal (`1–5` topics/day)
-  - Live stats: topics completed, quiz accuracy, current/longest streak, XP, and missed-question review queue
-  - Level-by-level progress bars (*Beginner*, *Core Python*, *Beyond basics*)
-  - Dynamic **Suggested next steps** cards pointing to your next topic, review queue, and upcoming reminder
-- **Python Learning Path (21 Topics)**
-  - Search bar plus level (*Beginner / Core / Advanced*) and completion status filters
-  - Built-in **Read notes** modal with summary, bulleted key study notes, syntax example with **Copy code**, expected output, pro tip, and **Prev / Next** topic navigation
-  - Best quiz score badges and optional **Docs**, **YouTube**, and one-click **Copy YT / Copy search** helpers
-- **Practice Quiz Engine (42 Questions)**
-  - Modes: *Quick 5*, *Challenge 10*, *Full mixed (42)*, *By topic*, and **Review missed** (spaced-repetition queue)
-  - Shuffle toggle, instant color-coded feedback with explanations, and keyboard shortcuts (`1–4` / `A–D` to answer, `Enter` for next)
+- **Multi-Track Switcher (`Python` | `DSA`)**
+  - Dedicated progress bars, topic lists, quiz banks, missed-question review queues, quick notes, and tutors per track
+  - Shared XP, daily streak, study calendar, and milestone badges across all tracks
+  - Overview tiles on the Dashboard to jump between tracks and track pending reviews
+- **Python Learning Path (21 Topics · 42 Quiz Questions)**
+  - Search plus level (*Beginner / Core Python / Beyond basics*) and completion status filters
+  - Built-in **Read notes** modal with summary, key bullet points, runnable syntax example (**Copy code**), output, pro tip, and **Prev / Next** navigation
+  - Optional **Docs**, **YouTube**, and one-click **Copy YT / Copy search** helpers
+- **DSA Learning Path (15 Topics · 30 Quiz Questions)**
+  - Covers *Big-O & Complexity*, *Arrays*, *Strings*, *Recursion*, *Hashing*, *Two Pointers & Sliding Window*, *Binary Search*, *Sorting*, *Linked Lists*, *Stacks & Queues*, *Trees & BST*, *Heaps*, *Graphs (BFS & DFS)*, *Greedy*, and *Dynamic Programming*
+  - Displays **Easy / Medium / Hard** difficulty pills and **Time / Space complexity** bars inside lessons
+  - Includes runnable Python solutions, 5-tab complexity/pattern cheat sheet, and study links (*NeetCode*, *GeeksforGeeks*, *CP-Algorithms*, *VisuAlgo*, *LeetCode*)
+- **Practice Quiz Engine (72 Questions Total)**
+  - Modes: *Quick 5*, *Challenge 10*, *Full mixed*, *By topic*, and **Review missed** (spaced-repetition queue)
+  - Shuffle toggle, instant color-coded explanations, best-score tracking, and keyboard shortcuts (`1–4` / `A–D` to answer, `Enter` for next)
 - **Study Reminder Calendar & Notifications**
-  - Click any past, today, or future date to track studied days or schedule reminders with time, topic/goal, and optional note
+  - Click any date to log studied days or schedule reminders for either **Python** or **DSA** topics
   - **In-app alert banner + toast**, optional **browser notifications**, and a **daily reminder** toggle/time picker
-  - One-click **`.ics` calendar export** (with a 10-minute alert) for Google Calendar, Apple Calendar, or phone reminders
-  - Current/longest/total-days streak tracking and 8 auto-unlocking milestone badges
-- **Python Study Tutor & Quick Notes**
-  - Offline rule-based tutor covering all 21 topics with word-boundary keyword matching, starter prompt chips, and personalized `"What next?"` guidance
-  - Built-in 5-tab quick-reference cheat sheet (*Basics*, *Collections*, *Flow & loops*, *Functions*, *OOP & files*)
-  - Optional external resource links with one-click **Copy** buttons
-- **Light / Dark Theme & Local Privacy**
-  - Accessible Light and Dark color palettes
-  - Zero build step, zero external runtime dependencies, and all data stored locally in `localStorage` (no passwords stored)
+  - One-click **`.ics` calendar export** (10-minute alert) for Google Calendar, Apple Calendar, or phone reminders
+  - 8 auto-unlocking milestone badges including **Dual track**, **Python finisher**, and **DSA finisher**
+- **Personalized Profile & Themes**
+  - Local display name, optional email, role/focus, daily goal (`1–5` topics/day), time-of-day greeting, and avatar initials
+  - Accessible Light and Dark color palettes persisted in `localStorage`
 
 ## Run Locally
 
@@ -36,23 +51,23 @@
    git clone https://github.com/himanya567/LearnPath.git
    cd LearnPath
    ```
-2. Open `index.html` directly in any modern browser (Chrome, Edge, Firefox, Safari).
+2. Open `index.html` directly in any modern browser (Chrome, Edge, Firefox, Safari) — no server or build step needed.
 
 ## Tech Stack
 
-- **HTML5** (semantic markup, accessible labels, inline SVG favicon & icons)
-- **CSS3** (custom properties, CSS Grid/Flexbox, responsive layout, Light/Dark themes)
-- **Vanilla JavaScript** (`localStorage` persistence, Notification API, `.ics` Blob export, keyboard navigation)
+- **HTML5** (semantic markup, accessible labels, inline SVG icons & favicon)
+- **CSS3** (custom properties, CSS Grid/Flexbox, responsive breakpoints, Light/Dark themes)
+- **Vanilla JavaScript** (modular track data, `localStorage` persistence with legacy migration, Notification API, `.ics` Blob export)
 
 ## Notes
 
-- Progress, streaks, reminders, XP, and profile settings are stored locally in the browser (`localStorage`). Clearing browser site data resets them.
-- The built-in Python tutor uses offline rule-based keyword matching rather than an external LLM API.
-- Browser/in-app reminder alerts trigger while LearnPath is open; use the **`.ics`** export button on any reminder to receive alerts on your phone or desktop calendar when the tab is closed.
+- Progress, streaks, reminders, XP, and profile settings are stored locally in the browser (`localStorage`). Existing single-track progress migrates automatically into the Python track.
+- The built-in study tutor uses offline rule-based keyword matching rather than an external LLM API.
+- Browser/in-app reminder alerts trigger while LearnPath is open; use **`.ics`** export on any reminder for phone/desktop alerts when the tab is closed.
 
-## Roadmap Ideas
+## Roadmap
 
+- HTML & Java learning tracks (`data/html.js`, `data/java.js`)
 - JSON progress export / import backup
-- Additional quiz questions (e.g., code output prediction)
-- In-browser Python execution (Pyodide)
-- Optional live LLM tutor backend and cloud-synced accounts
+- Additional code-output quiz questions
+- Optional in-browser Python runner (Pyodide)

@@ -1,73 +1,76 @@
 # LearnPath
 
-**LearnPath** is an interactive, responsive **Python & DSA** learning workspace built with pure HTML, CSS, and JavaScript. It combines structured notes, Time/Space complexity breakdowns, practice quizzes, spaced-repetition review, streaks, and study reminders — with zero build step and all progress saved locally in the browser.
+**LearnPath** is an interactive, responsive **9-track coding & computer science workspace** built with pure HTML, CSS, and JavaScript — zero build step, offline-ready (PWA), and all progress saved locally with JSON backup export/import.
 
 ## Project Structure
 
 ```text
 LearnPath/
-├── index.html        # Semantic layout, modals, and navigation
-├── styles.css        # Design tokens, responsive grids, Light/Dark themes, track & DSA pills
-├── app.js            # Multi-track state, quiz engine, reminder calendar, notifications, tutor
+├── index.html                    # Semantic layout, Lab/Visualizers page, modals, and PWA hooks
+├── styles.css                    # Design tokens, Light/Dark themes, heatmaps, highlighting, print CSS
+├── features.js                   # Syntax highlighter, JS/HTML/Pyodide runner, visualizers, JSON backup
+├── app.js                        # 9-track state, quiz engine, bookmarks, notes, reminders, tutor
+├── manifest.json                 # Web App Manifest (installable PWA)
+├── sw.js                         # Service worker for offline static caching
+├── .github/workflows/verify.yml  # Automated JS syntax, track count & snippet verification CI
 ├── data/
-│   ├── python.js     # Python track (21 topics, 42 questions, quick notes, resources)
-│   └── dsa.js        # DSA track (15 topics, 30 questions, complexity metadata, cheat sheet)
+│   ├── python.js                 # Python (21 topics · 84 quiz Qs · 84 Easy–Expert imp Qs)
+│   ├── dsa.js                    # DSA (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── sql.js                    # SQL (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── java.js                   # Java (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── cpp.js                    # C++ (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── web.js                    # HTML & CSS (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── javascript.js             # JavaScript (15 topics · 60 quiz Qs · 60 Easy–Expert imp Qs)
+│   ├── c.js                      # C (12 topics · 48 quiz Qs · 48 Easy–Expert imp Qs)
+│   └── gitlinux.js               # Git & Linux (12 topics · 48 quiz Qs · 48 Easy–Expert imp Qs)
+├── assets/                       # Editorial vector-style illustrations (hero-books.jpg, help-spot.jpg)
+├── downloads/                    # Printable Easy–Expert PDF question banks for all 9 tracks (~3.5 MB total)
 ├── README.md
 └── .gitignore
 ```
 
-Adding a future track (such as **HTML** or **Java**) only requires adding a new file under `data/` and registering its ID in `TRACK_ORDER` inside `app.js`.
+## Totals at a Glance
 
-## Features
+- **9 tracks** · **135 topics** · **540 quiz questions** · **540 Easy → Expert important practice questions** = **1,080 total questions**
+- Code snippets verified directly against `python3`, `sqlite3`, `javac`/`java` (OpenJDK 21), `g++` (C++17), `gcc` (C11), and `node` (v22)
 
-- **Multi-Track Switcher (`Python` | `DSA`)**
-  - Dedicated progress bars, topic lists, quiz banks, missed-question review queues, quick notes, and tutors per track
-  - Shared XP, daily streak, study calendar, and milestone badges across all tracks
-  - Overview tiles on the Dashboard to jump between tracks and track pending reviews
-- **Python Learning Path (21 Topics · 42 Quiz Questions)**
-  - Search plus level (*Beginner / Core Python / Beyond basics*) and completion status filters
-  - Built-in **Read notes** modal with summary, key bullet points, runnable syntax example (**Copy code**), output, pro tip, and **Prev / Next** navigation
-  - Optional **Docs**, **YouTube**, and one-click **Copy YT / Copy search** helpers
-- **DSA Learning Path (15 Topics · 30 Quiz Questions)**
-  - Covers *Big-O & Complexity*, *Arrays*, *Strings*, *Recursion*, *Hashing*, *Two Pointers & Sliding Window*, *Binary Search*, *Sorting*, *Linked Lists*, *Stacks & Queues*, *Trees & BST*, *Heaps*, *Graphs (BFS & DFS)*, *Greedy*, and *Dynamic Programming*
-  - Displays **Easy / Medium / Hard** difficulty pills and **Time / Space complexity** bars inside lessons
-  - Includes runnable Python solutions, 5-tab complexity/pattern cheat sheet, and study links (*NeetCode*, *GeeksforGeeks*, *CP-Algorithms*, *VisuAlgo*, *LeetCode*)
-- **Practice Quiz Engine (72 Questions Total)**
-  - Modes: *Quick 5*, *Challenge 10*, *Full mixed*, *By topic*, and **Review missed** (spaced-repetition queue)
-  - Shuffle toggle, instant color-coded explanations, best-score tracking, and keyboard shortcuts (`1–4` / `A–D` to answer, `Enter` for next)
-- **Study Reminder Calendar & Notifications**
-  - Click any date to log studied days or schedule reminders for either **Python** or **DSA** topics
-  - **In-app alert banner + toast**, optional **browser notifications**, and a **daily reminder** toggle/time picker
-  - One-click **`.ics` calendar export** (10-minute alert) for Google Calendar, Apple Calendar, or phone reminders
-  - 8 auto-unlocking milestone badges including **Dual track**, **Python finisher**, and **DSA finisher**
-- **Personalized Profile & Themes**
-  - Local display name, optional email, role/focus, daily goal (`1–5` topics/day), time-of-day greeting, and avatar initials
-  - Accessible Light and Dark color palettes persisted in `localStorage`
+## Key Features
+
+- **3-Column Editorial Dashboard & 9-Track Workspace**
+  - Clean 3-column layout (white sidebar + soft gray center well + Dashboard-only right rail) with **cross-track instant search**, **Welcome Hero** with rotating daily quote, **3 featured gradient track cards** (`View All ›` expands all 9), and a **Lessons** table with status indicators
+  - Right rail with local monogram profile, Monday-first mini interactive calendar, upcoming reminders, and daily goal tracker (automatically collapses on sub-pages for full-width coding/reading)
+  - **Difficulty breakdown** (`Easy / Medium / Hard / Expert`), **Strongest vs. Focus next** topic insights, and clickable **12-week study heatmap**
+- **Interactive Lab & DSA Visualizers**
+  - **Live Code Runner:** Run **JavaScript** natively in-browser, preview **HTML & CSS** live in a sandboxed frame, or opt-in load **Python (Pyodide WASM)**
+  - **Binary Search stepper**, **Sorting bars** (Bubble & Insertion sort), and **BFS vs. DFS grid traversal** (click cells to toggle walls!)
+- **Important Practice Questions (540 Qs · Easy → Expert)**
+  - 4 questions per topic (`Easy · Medium · Hard · Expert`) with syntax-highlighted solutions, **Approach**, and verified **Output**
+  - **Mock test mode** (hides solutions for self-testing, including when printing!), **Needs revision ★** flagging, search, topic/difficulty/level/status filters
+  - Downloadable **PDF question banks** (`downloads/`) + **Print / Save PDF** stylesheet
+- **Rich Lesson Notes & Workflow**
+  - **Topic bookmarks ★**, **personal per-topic notes**, **live HTML component preview**, one-click **Run in Lab**, and **syntax highlighting** across all languages
+  - **Export / Import JSON backup** inside the Profile modal to preserve progress across browsers/devices
+- **Practice Quiz Engine (540 Questions)**
+  - Worked solutions after every answer, end-of-quiz review accordion, **Review missed** spaced-repetition queue, and keyboard shortcuts (`1–4`, `Enter`)
+- **Calendar, Reminders & PWA**
+  - Local streak tracking, browser & in-app notifications, `.ics` calendar export, **Light / Dark** themes, and installable offline PWA (`manifest.json` + `sw.js`)
 
 ## Run Locally
 
-1. Clone this repository:
+1. Clone the repository:
    ```bash
    git clone https://github.com/himanya567/LearnPath.git
    cd LearnPath
    ```
-2. Open `index.html` directly in any modern browser (Chrome, Edge, Firefox, Safari) — no server or build step needed.
+2. Open `index.html` in any modern browser (or run `python3 -m http.server 4173` for PWA service-worker testing).
 
 ## Tech Stack
 
-- **HTML5** (semantic markup, accessible labels, inline SVG icons & favicon)
-- **CSS3** (custom properties, CSS Grid/Flexbox, responsive breakpoints, Light/Dark themes)
-- **Vanilla JavaScript** (modular track data, `localStorage` persistence with legacy migration, Notification API, `.ics` Blob export)
+- **HTML5**, **CSS3** (custom properties, Grid/Flexbox, Light/Dark themes, print stylesheet), **Vanilla JavaScript**
+- **PWA** (`manifest.json` + `sw.js`), **GitHub Actions CI** (`.github/workflows/verify.yml`), **Headless Chrome PDF generation**
 
 ## Notes
 
-- Progress, streaks, reminders, XP, and profile settings are stored locally in the browser (`localStorage`). Existing single-track progress migrates automatically into the Python track.
-- The built-in study tutor uses offline rule-based keyword matching rather than an external LLM API.
-- Browser/in-app reminder alerts trigger while LearnPath is open; use **`.ics`** export on any reminder for phone/desktop alerts when the tab is closed.
-
-## Roadmap
-
-- HTML & Java learning tracks (`data/html.js`, `data/java.js`)
-- JSON progress export / import backup
-- Additional code-output quiz questions
-- Optional in-browser Python runner (Pyodide)
+- Progress, XP, streaks, bookmarks, personal notes, reminders, and profile preferences are stored locally in `localStorage` (no backend required). Use **Profile → Export backup** anytime.
+- The built-in study tutor uses offline rule-based keyword matching with zero external API keys needed.
+- Python in the Lab uses optional Pyodide via CDN (requires internet on first load; JavaScript and HTML/CSS run 100% offline).

@@ -1,22 +1,26 @@
 const TRACKS = window.LEARNPATH_TRACKS || {};
-const TRACK_ORDER = ['python', 'dsa'].filter(id => TRACKS[id]);
+const TRACK_ORDER = ['python', 'dsa', 'sql', 'java', 'cpp', 'web', 'js', 'c', 'git'].filter(id => TRACKS[id]);
 
 const badges = [
   { id: 'first', icon: '★', title: 'First step', desc: 'Complete 1 topic', check: s => s.totalDoneAll >= 1 },
   { id: 'basics', icon: '◆', title: 'Basics done', desc: 'Finish Beginner in any track', check: s => s.anyBasicsDone },
-  { id: 'multi', icon: '⇄', title: 'Dual track', desc: 'Finish 1 Python & 1 DSA topic', check: s => s.pythonDone >= 1 && s.dsaDone >= 1 },
+  { id: 'multi', icon: '⇄', title: 'Dual track', desc: 'Finish topics in 2+ tracks', check: s => s.activeTracksWithDone >= 2 },
+  { id: 'poly', icon: '❖', title: 'Polyglot', desc: 'Finish topics in 5+ tracks', check: s => s.activeTracksWithDone >= 5 },
   { id: 'streak3', icon: '▲', title: '3-day habit', desc: 'Reach a 3-day streak', check: s => s.longest >= 3 },
   { id: 'streak7', icon: '●', title: 'Week warrior', desc: 'Reach a 7-day streak', check: s => s.longest >= 7 },
   { id: 'quiz100', icon: '✓', title: 'Topic master', desc: 'Score 100% on a topic quiz', check: s => s.perfectTopics >= 1 },
-  { id: 'pyall', icon: '♛', title: 'Python finisher', desc: 'Complete all 21 Python topics', check: s => s.pythonDone >= s.pythonTotal && s.pythonTotal > 0 },
-  { id: 'dsaall', icon: '⬡', title: 'DSA finisher', desc: 'Complete all 15 DSA topics', check: s => s.dsaDone >= s.dsaTotal && s.dsaTotal > 0 }
+  { id: 'pyall', icon: '♛', title: 'Track finisher', desc: 'Complete every topic in any track', check: s => s.anyTrackFinished }
 ];
 
 // State persisted in localStorage
 const STORAGE_KEY = 'learnpath_v2';
 
 function emptyTrackProgress() {
-  return { progress: {}, bestScores: {}, missed: [], attempts: 0, correctTotal: 0 };
+  return {
+    progress: {}, bestScores: {}, missed: [], solvedPractice: {},
+    practiceRevision: {}, bookmarks: {}, personalNotes: {},
+    attempts: 0, correctTotal: 0
+  };
 }
 
 function normalizeTrackProgress(raw) {
@@ -25,6 +29,10 @@ function normalizeTrackProgress(raw) {
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
     bestScores: raw.bestScores && typeof raw.bestScores === 'object' ? raw.bestScores : {},
     missed: Array.isArray(raw.missed) ? raw.missed : [],
+    solvedPractice: raw.solvedPractice && typeof raw.solvedPractice === 'object' ? raw.solvedPractice : {},
+    practiceRevision: raw.practiceRevision && typeof raw.practiceRevision === 'object' ? raw.practiceRevision : {},
+    bookmarks: raw.bookmarks && typeof raw.bookmarks === 'object' ? raw.bookmarks : {},
+    personalNotes: raw.personalNotes && typeof raw.personalNotes === 'object' ? raw.personalNotes : {},
     attempts: Number(raw.attempts) || 0,
     correctTotal: Number(raw.correctTotal) || 0
   };
@@ -116,6 +124,8 @@ let bannerAction = null;
 let currentModalTopic = null;
 let currentModalTrackId = null;
 let activeCheatKey = null;
+let miniCalView = new Date();
+let showAllDashTracks = false;
 
 // Quiz runtime state
 let activeQuestions = []; // array of indices into current track's questions
@@ -124,6 +134,7 @@ let answered = false;
 let quizScore = 0;
 let quizMode = 'quick5';
 let quizCompleted = false;
+let quizHistory = []; // [{ qIdx, choiceIdx, correct }]
 let toastTimer = null;
 
 function getTrack(id = state.activeTrack) {
@@ -176,11 +187,14 @@ function toggleTheme() {
 
 // Track Switching
 function renderTrackSwitcher() {
-  document.getElementById('trackSwitcher').innerHTML = TRACK_ORDER.map(id => {
+  const sel = document.getElementById('trackSelect');
+  if (!sel) return;
+  sel.innerHTML = TRACK_ORDER.map(id => {
     const t = TRACKS[id];
-    const active = id === state.activeTrack;
-    return `<button type="button" class="track-btn ${active ? 'active' : ''}" role="tab" aria-selected="${active}" onclick="switchTrack('${id}')">${escapeHtml(t.shortName)}</button>`;
+    const st = getTrackStats(id);
+    return `<option value="${id}">${escapeHtml(t.name)} (${st.doneCount}/${st.total})</option>`;
   }).join('');
+  sel.value = state.activeTrack;
 }
 
 function switchTrack(id, silent = false) {
@@ -197,12 +211,21 @@ function switchTrack(id, silent = false) {
     document.getElementById('topicSearch').value = '';
     document.getElementById('topicFilter').value = 'all';
     document.getElementById('statusFilter').value = 'all';
+    document.getElementById('practiceSearch').value = '';
+    document.getElementById('practiceTopicFilter').value = 'all';
+    const dfEl = document.getElementById('practiceDiffFilter');
+    if (dfEl) dfEl.value = 'all';
+    document.getElementById('practiceLevelFilter').value = 'all';
+    document.getElementById('practiceStatusFilter').value = 'all';
+    practiceExpandAll = false;
   }
   applyTrackLabels();
   renderTrackSwitcher();
   initQuizSelect();
+  initPracticeFilters();
   renderQuizIdle();
   renderTopics();
+  renderPractice();
   renderQuickNotes(TRACKS[id].defaultCheatKey);
   renderTutorChrome();
   if (changed) clearChat();
@@ -219,15 +242,20 @@ function applyTrackLabels() {
   document.getElementById('navLearnLabel').textContent = `${tr.shortName} path`;
   document.getElementById('navTutorLabel').textContent = `${tr.shortName} tutor`;
 
-  const sel = document.getElementById('topicFilter');
-  const prev = sel.value;
-  sel.innerHTML = [
+  const levelHtml = [
     '<option value="all">All levels</option>',
     `<option value="Basics">${escapeHtml(tr.levelLabels.Basics)}</option>`,
     `<option value="Core">${escapeHtml(tr.levelLabels.Core)}</option>`,
     `<option value="Advanced">${escapeHtml(tr.levelLabels.Advanced)}</option>`
   ].join('');
-  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+
+  ['topicFilter', 'practiceLevelFilter'].forEach(elId => {
+    const sel = document.getElementById(elId);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = levelHtml;
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  });
 }
 
 // Profile / Login Info & Personalized Greeting
@@ -339,6 +367,8 @@ function getPageMeta(id) {
     dashboard: { eyebrow: 'Your personal learning space', title: getGreetingText(), sub: getGreetingSub() },
     learn: { eyebrow: `${tr.name} curriculum`, title: tr.learnTitle, sub: tr.learnSub },
     quiz: { eyebrow: 'Active recall', title: `${tr.shortName} practice quiz`, sub: 'Test understanding and clear your review queue.' },
+    practice: { eyebrow: 'Exam & interview prep', title: `${tr.shortName} important questions`, sub: 'Classic questions by topic with approaches, runnable code, and outputs.' },
+    lab: { eyebrow: 'Interactive sandbox', title: 'Lab & DSA visualizers', sub: 'Run JavaScript/HTML/Python live and step through Binary Search, Sorting, and BFS/DFS.' },
     streak: { eyebrow: 'Schedule & consistency', title: 'Calendar & streak', sub: 'Plan study sessions, set notifications, and keep your streak alive.' },
     tutor: { eyebrow: 'Instant help', title: tr.tutorTitle, sub: tr.tutorSub }
   }[id] || { eyebrow: 'LearnPath', title: getGreetingText(), sub: getGreetingSub() };
@@ -352,12 +382,17 @@ function updatePageHeader(id) {
 }
 
 function showPage(id) {
-  if (!['dashboard', 'learn', 'quiz', 'streak', 'tutor'].includes(id)) id = 'dashboard';
+  if (!['dashboard', 'learn', 'quiz', 'practice', 'lab', 'streak', 'tutor'].includes(id)) id = 'dashboard';
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
   document.querySelectorAll('#mainNav button').forEach(b => b.classList.toggle('active', b.dataset.page === id));
+  const shell = document.getElementById('appShell');
+  if (shell) shell.classList.toggle('dash-mode', id === 'dashboard');
+  const ds = document.getElementById('dashSearchResults');
+  if (ds) ds.classList.add('hide');
   updatePageHeader(id);
   if (id === 'dashboard') updateUI();
   if (id === 'learn') renderTopics();
+  if (id === 'practice') renderPractice();
   if (id === 'streak') renderCalendar();
   if (id === 'quiz' && activeQuestions.length === 0) renderQuizIdle();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -412,22 +447,423 @@ function getTrackStats(trackId) {
 
 function getSummaryStats() {
   const active = getTrackStats(state.activeTrack);
-  const py = getTrackStats('python');
-  const dsa = getTrackStats('dsa');
+  let totalDoneAll = 0, activeTracksWithDone = 0, anyBasicsDone = false, perfectTopics = 0, anyTrackFinished = false;
+  TRACK_ORDER.forEach(id => {
+    const st = getTrackStats(id);
+    totalDoneAll += st.doneCount;
+    if (st.doneCount >= 1) activeTracksWithDone++;
+    if (st.levels.Basics[1] > 0 && st.levels.Basics[0] === st.levels.Basics[1]) anyBasicsDone = true;
+    if (st.total > 0 && st.doneCount >= st.total) anyTrackFinished = true;
+    perfectTopics += st.perfectTopics;
+  });
   const current = getCurrentStreak();
   const longest = Math.max(current, getLongestStreak());
   return {
     ...active,
-    pythonDone: py.doneCount, pythonTotal: py.total,
-    dsaDone: dsa.doneCount, dsaTotal: dsa.total,
-    totalDoneAll: py.doneCount + dsa.doneCount,
-    anyBasicsDone: (py.levels.Basics[1] > 0 && py.levels.Basics[0] === py.levels.Basics[1]) ||
-                   (dsa.levels.Basics[1] > 0 && dsa.levels.Basics[0] === dsa.levels.Basics[1]),
-    perfectTopics: py.perfectTopics + dsa.perfectTopics,
+    totalDoneAll,
+    activeTracksWithDone,
+    anyBasicsDone,
+    anyTrackFinished,
+    perfectTopics,
     current,
     longest,
     totalDays: new Set(state.days).size
   };
+}
+
+const TRACK_CODES = {
+  python: 'PY', dsa: 'DS', sql: 'SQ', java: 'JV', cpp: 'C+',
+  web: 'HC', js: 'JS', c: 'C', git: 'GL'
+};
+
+function toggleHeatmapDay(key) {
+  if (!key) return;
+  if (key > dateKey()) { showToast('Future days cannot be marked studied'); return; }
+  const idx = state.days.indexOf(key);
+  if (idx >= 0) {
+    state.days.splice(idx, 1);
+    state.xp = Math.max(0, state.xp - 15);
+    showToast(`Unmarked ${key}`);
+  } else {
+    state.days.push(key);
+    state.xp += 15;
+    showToast(`Marked ${key} studied (+15 XP)`);
+  }
+  saveState();
+  renderCalendar();
+  updateUI();
+}
+
+function renderDashboardAnalytics() {
+  const tr = getTrack();
+  const ts = getTrackState();
+  const listAll = tr.importantQuestions || [];
+  const diffs = ['Easy', 'Medium', 'Hard', 'Expert'];
+  const solvedTotal = listAll.filter((_, i) => ts.solvedPractice[String(i)]).length;
+  const pillEl = document.getElementById('diffTotalPill');
+  if (pillEl) pillEl.textContent = `${solvedTotal} / ${listAll.length} solved`;
+
+  const barsEl = document.getElementById('diffBreakdownBars');
+  if (barsEl) {
+    barsEl.innerHTML = diffs.map(d => {
+      const items = listAll.map((item, idx) => ({ item, idx })).filter(e => e.item.difficulty === d);
+      const done = items.filter(e => ts.solvedPractice[String(e.idx)]).length;
+      const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+      return `<div class="diff-bar-row"><span><b>${d}</b></span><div class="progress"><i class="${d.toLowerCase()}" style="width:${pct}%"></i></div><span class="muted tabular" style="text-align:right">${done}/${items.length}</span></div>`;
+    }).join('');
+  }
+
+  const wsEl = document.getElementById('weakStrongBox');
+  if (wsEl) {
+    const entries = Object.entries(ts.bestScores || {})
+      .filter(([k, s]) => s && s.total > 0 && tr.topics[Number(k)])
+      .map(([k, s]) => ({ title: tr.topics[Number(k)].title, pct: Math.round((s.correct / s.total) * 100) }))
+      .sort((a, b) => b.pct - a.pct);
+    if (!entries.length) {
+      wsEl.innerHTML = '<div>Take a topic quiz in <b>' + escapeHtml(tr.shortName) + '</b> to unlock strongest &amp; weakest topic insights.</div>';
+    } else {
+      const best = entries[0];
+      const worst = entries[entries.length - 1];
+      wsEl.innerHTML = `<div>Strongest: <b>${escapeHtml(best.title)}</b> (${best.pct}%)</div>` +
+        (entries.length > 1 ? `<div>Focus next: <b>${escapeHtml(worst.title)}</b> (${worst.pct}%)</div>` : '');
+    }
+  }
+
+  const hmEl = document.getElementById('studyHeatmap');
+  const hmMonthsEl = document.getElementById('hmMonths');
+  const hmSum = document.getElementById('heatmapSummary');
+  if (hmEl) {
+    const daySet = new Set(state.days);
+    const today = new Date();
+    const todayStr = dateKey(today);
+    // Align start to Sunday of the week 11 weeks ago so weekday labels match real rows
+    const start = new Date(today);
+    start.setDate(today.getDate() - today.getDay() - 77);
+    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    let lastMonth = -1;
+    let monthsHtml = '';
+    let colsHtml = '';
+    let active84 = 0;
+    for (let w = 0; w < 12; w++) {
+      const weekFirst = new Date(start);
+      weekFirst.setDate(start.getDate() + w * 7);
+      const m = weekFirst.getMonth();
+      monthsHtml += `<span>${m !== lastMonth ? MONTHS[m] : ''}</span>`;
+      lastMonth = m;
+
+      let cells = '';
+      for (let d = 0; d < 7; d++) {
+        const cur = new Date(start);
+        cur.setDate(start.getDate() + w * 7 + d);
+        const key = dateKey(cur);
+        const isFuture = key > todayStr;
+        const hit = daySet.has(key);
+        if (hit && !isFuture) active84++;
+        const isToday = key === todayStr;
+        const lvl = hit ? (isToday ? 'l2' : 'l1') : '';
+        const cls = ['hm-cell', lvl, isToday ? 'today' : ''].filter(Boolean).join(' ');
+        if (isFuture) {
+          cells += `<span class="hm-cell" style="opacity:0.25;cursor:default" aria-hidden="true"></span>`;
+        } else {
+          cells += `<button type="button" class="${cls}" onclick="toggleHeatmapDay('${key}')" title="${key}${hit ? ' — studied (click to unmark)' : ' — click to mark studied'}" aria-label="${key}${hit ? ' studied' : ''}"></button>`;
+        }
+      }
+      colsHtml += `<div class="hm-col">${cells}</div>`;
+    }
+    if (hmMonthsEl) hmMonthsEl.innerHTML = monthsHtml;
+    hmEl.innerHTML = colsHtml;
+    if (hmSum) hmSum.textContent = `${plural(active84, 'active day')} (last 12 wks)`;
+  }
+}
+
+const STUDY_QUOTES = [
+  ['First, solve the problem. Then, write the code.', 'John Johnson'],
+  ['Make it work, make it right, make it fast.', 'Kent Beck'],
+  ['Simplicity is prerequisite for reliability.', 'Edsger W. Dijkstra'],
+  ['The only way to learn a new programming language is by writing programs in it.', 'Dennis Ritchie'],
+  ['Talk is cheap. Show me the code.', 'Linus Torvalds'],
+  ['Good programmers write code that humans can understand.', 'Martin Fowler'],
+  ['Debugging is twice as hard as writing the code in the first place.', 'Brian Kernighan'],
+  ['Knowledge is of no value unless you put it into practice.', 'Anton Chekhov'],
+  ['An investment in knowledge pays the best interest.', 'Benjamin Franklin'],
+  ['Programs must be written for people to read, and only incidentally for machines to execute.', 'Harold Abelson'],
+  ['We are what we repeatedly do. Excellence, then, is not an act, but a habit.', 'Will Durant'],
+  ['Small steps, big progress — show up daily.', 'LearnPath']
+];
+
+let quoteIdx = Math.floor(Date.now() / 86400000) % STUDY_QUOTES.length;
+
+function renderQuote() {
+  const el = document.getElementById('quoteText');
+  if (!el) return;
+  const [text, author] = STUDY_QUOTES[quoteIdx % STUDY_QUOTES.length];
+  el.innerHTML = `<em>“${escapeHtml(text)}”</em> — ${escapeHtml(author)}`;
+}
+
+function nextQuote() {
+  quoteIdx = (quoteIdx + 1) % STUDY_QUOTES.length;
+  renderQuote();
+}
+
+function resumeActiveTopic() {
+  const tr = getTrack();
+  const ts = getTrackState();
+  const nextIdx = tr.topics.findIndex((_, i) => !ts.progress[i]);
+  openLesson(nextIdx !== -1 ? nextIdx : 0, tr.id);
+}
+
+function startActiveNextQuiz() {
+  const tr = getTrack();
+  const ts = getTrackState();
+  const nextIdx = tr.topics.findIndex((_, i) => !ts.progress[i]);
+  if (nextIdx !== -1) startTopicQuiz(nextIdx, tr.id);
+  else startModeQuiz('quick10', tr.id);
+}
+
+function toggleAllTracksGrid() {
+  showAllDashTracks = !showAllDashTracks;
+  const grid = document.getElementById('tracksOverview');
+  const btn = document.getElementById('toggleAllTracksBtn');
+  if (grid) grid.classList.toggle('hide', !showAllDashTracks);
+  if (btn) btn.textContent = showAllDashTracks ? 'Show Less ‹' : 'View All ›';
+}
+
+function handleDashSearch(raw) {
+  const box = document.getElementById('dashSearchResults');
+  if (!box) return;
+  const q = String(raw || '').trim().toLowerCase();
+  if (!q) {
+    box.classList.add('hide');
+    box.innerHTML = '';
+    return;
+  }
+  const matches = [];
+  for (const tid of TRACK_ORDER) {
+    const tr = TRACKS[tid];
+    const tName = `${tr.name} ${tr.shortName}`.toLowerCase();
+    for (let i = 0; i < tr.topics.length; i++) {
+      const t = tr.topics[i];
+      const hay = [t.title, t.desc, tName, ...(t.keys || [])].join(' ').toLowerCase();
+      if (hay.includes(q)) {
+        matches.push({ tid, tr, ti: i, t });
+        if (matches.length >= 8) break;
+      }
+    }
+    if (matches.length >= 8) break;
+  }
+  if (!matches.length) {
+    box.innerHTML = `<div class="rr-empty" style="padding:10px 12px">No topics match “${escapeHtml(raw.trim())}”.</div>`;
+    box.classList.remove('hide');
+    return;
+  }
+  box.innerHTML = matches.map(({ tid, tr, ti, t }) =>
+    `<button type="button" class="ds-item" onclick="selectDashSearchResult('${tid}', ${ti})">
+      <span><b>${escapeHtml(t.title)}</b><br><small>${escapeHtml(t.desc).slice(0, 72)}${t.desc.length > 72 ? '…' : ''}</small></span>
+      <span class="pill neutral">${escapeHtml(tr.shortName)}</span>
+    </button>`
+  ).join('');
+  box.classList.remove('hide');
+}
+
+function selectDashSearchResult(tid, ti) {
+  const box = document.getElementById('dashSearchResults');
+  const inp = document.getElementById('globalDashSearch');
+  if (box) box.classList.add('hide');
+  if (inp) inp.value = '';
+  openLesson(ti, tid);
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest || !e.target.closest('.dash-search-wrap')) {
+    const box = document.getElementById('dashSearchResults');
+    if (box) box.classList.add('hide');
+  }
+});
+
+function shiftMiniMonth(delta) {
+  miniCalView = new Date(miniCalView.getFullYear(), miniCalView.getMonth() + delta, 1);
+  renderMiniCalendar();
+}
+
+function onMiniCalDayClick(key) {
+  if (key > dateKey()) {
+    selectCalDay(key);
+    showPage('streak');
+    return;
+  }
+  toggleHeatmapDay(key);
+}
+
+function renderMiniCalendar() {
+  const grid = document.getElementById('rrCalendar');
+  const lbl = document.getElementById('rrMonthLabel');
+  if (!grid || !lbl) return;
+  const year = miniCalView.getFullYear();
+  const month = miniCalView.getMonth();
+  const todayStr = dateKey();
+  lbl.textContent = miniCalView.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+
+  const daySet = new Set(state.days);
+  const remDates = new Set((state.reminders || []).filter(r => !r.done).map(r => r.date));
+  const firstOffset = (new Date(year, month, 1).getDay() + 6) % 7; // Monday = 0
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  let html = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<div class="rr-dow">${d}</div>`).join('');
+  for (let i = firstOffset - 1; i >= 0; i--) {
+    html += `<span class="rr-day muted">${prevMonthDays - i}</span>`;
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = dateKey(new Date(year, month, d));
+    const isToday = key === todayStr;
+    const isStudied = daySet.has(key);
+    const hasRem = remDates.has(key);
+    const isFuture = key > todayStr;
+    const cls = ['rr-day', isStudied && !isToday ? 'studied' : '', isToday ? 'today' : '', hasRem ? 'has-rem' : ''].filter(Boolean).join(' ');
+    const title = isFuture
+      ? `${key}${hasRem ? ' — reminder scheduled (open Calendar)' : ' — schedule reminder'}`
+      : `${key}${isStudied ? ' — studied (click to unmark)' : ' — click to mark studied'}`;
+    html += `<button type="button" class="${cls}" onclick="onMiniCalDayClick('${key}')" title="${title}" aria-label="${title}">${d}</button>`;
+  }
+  const used = firstOffset + daysInMonth;
+  const trailing = (7 - (used % 7)) % 7;
+  for (let d = 1; d <= trailing; d++) {
+    html += `<span class="rr-day muted">${d}</span>`;
+  }
+  grid.innerHTML = html;
+}
+
+function renderDashboardV5() {
+  const tr = getTrack();
+  const ts = getTrackState();
+  const p = state.profile || { name: '', email: '', role: 'Student', dailyGoal: 1 };
+  const hasName = !!(p.name && p.name.trim());
+
+  const dateEl = document.getElementById('dashLiveDate');
+  if (dateEl) {
+    dateEl.textContent = new Date().toLocaleDateString('en-GB', {
+      weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'
+    });
+  }
+
+  const nextIdx = tr.topics.findIndex((_, i) => !ts.progress[i]);
+  const greetEl = document.getElementById('heroGreeting');
+  const subEl = document.getElementById('heroSub');
+  const resBtn = document.getElementById('heroResumeBtn');
+  const qBtn = document.getElementById('heroQuizBtn');
+  if (greetEl) {
+    const g = getGreetingText();
+    greetEl.textContent = g.endsWith('!') ? g : `${g}!`;
+  }
+  if (subEl) {
+    if (nextIdx !== -1) {
+      const nt = tr.topics[nextIdx];
+      subEl.textContent = `Next in ${tr.name} (${nextIdx + 1}/${tr.topics.length}): ${nt.title} — ${nt.desc}`;
+    } else {
+      subEl.textContent = `All ${tr.topics.length} ${tr.name} topics finished! Explore another track or stay sharp with a mixed quiz.`;
+    }
+  }
+  if (resBtn) resBtn.textContent = nextIdx !== -1 ? 'Resume lesson' : 'Review topic 1';
+  if (qBtn) qBtn.textContent = nextIdx !== -1 ? 'Take quiz' : 'Quick 10 quiz';
+
+  // 3 signature muted gradient featured track cards (active track first, wrapping TRACK_ORDER)
+  const featEl = document.getElementById('ltFeaturedTracks');
+  if (featEl) {
+    const startIdx = Math.max(0, TRACK_ORDER.indexOf(state.activeTrack));
+    const featuredIds = [0, 1, 2].map(offset => TRACK_ORDER[(startIdx + offset) % TRACK_ORDER.length]);
+    featEl.innerHTML = featuredIds.map((id, slot) => {
+      const tObj = TRACKS[id];
+      const st = getTrackStats(id);
+      const pct = st.total ? Math.round((st.doneCount / st.total) * 100) : 0;
+      const impCount = (tObj.importantQuestions || []).length;
+      const code = TRACK_CODES[id] || tObj.shortName.slice(0, 2).toUpperCase();
+      const pillLabel = slot === 0 ? 'Active' : `${pct}%`;
+      const metaSub = st.missed > 0 ? `${plural(st.missed, 'review item')} queued` : `${escapeHtml(tObj.shortName)} · ${st.total} topics`;
+      return `<button type="button" class="lt-fcard g${slot}" onclick="switchTrack('${id}')">
+        <div class="lt-fcard-top">
+          <b>${escapeHtml(tObj.name)}</b>
+          <span class="lt-fcard-pill">${pillLabel}</span>
+        </div>
+        <div class="lt-fcard-dots">
+          <span class="lt-mini-chip">${escapeHtml(code)}</span>
+          <span class="lt-mini-chip">${st.total}</span>
+          <span class="lt-mini-chip count">${tObj.questions.length} quiz · ${impCount} imp</span>
+        </div>
+        <div class="lt-fcard-meta">
+          <span>Completed: ${st.doneCount}/${st.total} (${pct}%)</span>
+          <span style="opacity:0.84">${metaSub}</span>
+        </div>
+        <div class="lt-fcard-bar"><i style="width:${pct}%"></i></div>
+      </button>`;
+    }).join('');
+  }
+
+  // Keep expandable all-9 track grid synced with toggle button state
+  const allGrid = document.getElementById('tracksOverview');
+  const allBtn = document.getElementById('toggleAllTracksBtn');
+  if (allGrid) allGrid.classList.toggle('hide', !showAllDashTracks);
+  if (allBtn) allBtn.textContent = showAllDashTracks ? 'Show Less ‹' : 'View All ›';
+
+  // Clean Lessons Table (up to 5 topics starting near first unfinished)
+  const ltTitle = document.getElementById('ltLessonsTitle');
+  const ltBody = document.getElementById('ltLessonsBody');
+  if (ltTitle) ltTitle.textContent = `${tr.shortName} lessons`;
+  if (ltBody) {
+    const code = TRACK_CODES[tr.id] || tr.shortName.slice(0, 2).toUpperCase();
+    const total = tr.topics.length;
+    const windowSize = Math.min(5, total);
+    let winStart = nextIdx !== -1 ? Math.max(0, nextIdx - 1) : 0;
+    if (winStart + windowSize > total) winStart = Math.max(0, total - windowSize);
+    const diffMap = { Basics: 'Easy', Core: 'Medium', Advanced: 'Hard' };
+    ltBody.innerHTML = tr.topics.slice(winStart, winStart + windowSize).map((t, offset) => {
+      const i = winStart + offset;
+      const done = !!ts.progress[i];
+      const levelLabel = tr.shortLevelLabels[t.level] || t.level;
+      const diffText = t.difficulty || diffMap[t.level] || 'Core';
+      const diffCls = String(diffText).toLowerCase();
+      return `<tr onclick="openLesson(${i}, '${tr.id}')">
+        <td class="lt-code-cell">${escapeHtml(code)}</td>
+        <td class="topic-name">${i + 1}. ${escapeHtml(t.title)}</td>
+        <td>${escapeHtml(levelLabel)}</td>
+        <td><span class="pill ${escapeHtml(diffCls)}">${escapeHtml(diffText)}</span></td>
+        <td><button type="button" class="lt-row-btn" onclick="event.stopPropagation();openLesson(${i}, '${tr.id}')">Notes</button></td>
+        <td><span class="lt-status ${done ? 'done' : 'todo'}"><i aria-hidden="true"></i>${done ? 'Done' : 'Pending'}</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // Right Rail Profile, Mini Calendar & Upcoming Reminders
+  const rrAv = document.getElementById('rrAvatar');
+  const rrName = document.getElementById('rrName');
+  const rrRole = document.getElementById('rrRole');
+  if (rrAv) rrAv.textContent = getInitials(p.name);
+  if (rrName) rrName.textContent = hasName ? p.name : 'Learner';
+  if (rrRole) rrRole.textContent = `${p.role || 'Student'} · ${state.xp} XP`;
+
+  renderMiniCalendar();
+
+  const rrRemEl = document.getElementById('rrReminders');
+  if (rrRemEl) {
+    const upcoming = (state.reminders || [])
+      .filter(r => !r.done)
+      .sort((a, b) => (`${a.date} ${a.time}`).localeCompare(`${b.date} ${b.time}`))
+      .slice(0, 4);
+    if (!upcoming.length) {
+      rrRemEl.innerHTML = `<div class="rr-empty">No upcoming reminders yet. Tap + to schedule a study alert.</div>`;
+    } else {
+      rrRemEl.innerHTML = upcoming.map(r =>
+        `<button type="button" class="rr-rem-item" onclick="showPage('streak')">
+          <span class="rr-rem-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </span>
+          <span class="rr-rem-txt">
+            <b>${escapeHtml(getReminderLabel(r))}</b>
+            <small>${escapeHtml(formatDateNice(r.date))} · ${escapeHtml(formatTime12(r.time))}</small>
+          </span>
+        </button>`
+      ).join('');
+    }
+  }
 }
 
 function updateUI() {
@@ -436,21 +872,40 @@ function updateUI() {
   const s = getSummaryStats();
   const pct = tr.topics.length ? Math.round((s.doneCount / tr.topics.length) * 100) : 0;
   const todayDone = state.days.includes(dateKey());
+  renderQuote();
+  renderDashboardV5();
 
-  // Track overview tiles on Dashboard
+  // Live Daily Goal meter (now inside Right Rail)
+  const goalTarget = Math.max(1, Number((state.profile && state.profile.dailyGoal) || 1));
+  const goalPct = todayDone ? 100 : 0;
+  const goalRatioEl = document.getElementById('goalRatioText');
+  const goalBarEl = document.getElementById('goalBar');
+  const goalHintEl = document.getElementById('goalHint');
+  if (goalRatioEl) goalRatioEl.textContent = todayDone ? `Done ✓` : `0 / ${goalTarget}`;
+  if (goalBarEl) goalBarEl.style.width = `${goalPct}%`;
+  if (goalHintEl) goalHintEl.textContent = todayDone
+    ? `Streak alive (${plural(s.current, 'day')}).`
+    : `Study ${plural(goalTarget, 'topic')} today to log your streak.`;
+
+  // Compact track overview tiles with restrained monogram badges
   document.getElementById('tracksOverview').innerHTML = TRACK_ORDER.map(id => {
     const tObj = TRACKS[id];
     const st = getTrackStats(id);
     const p = st.total ? Math.round((st.doneCount / st.total) * 100) : 0;
     const isAct = id === state.activeTrack;
-    const subParts = [`${st.doneCount}/${st.total} topics`, `${tObj.questions.length} Qs`];
-    if (st.missed > 0) subParts.push(`${st.missed} to review`);
+    const impCount = (tObj.importantQuestions || []).length;
+    const subParts = [`${st.doneCount}/${st.total}`, `${tObj.questions.length} quiz`, `${impCount} imp`];
+    if (st.missed > 0) subParts.push(`${st.missed} rev`);
+    const code = TRACK_CODES[id] || tObj.shortName.slice(0, 2).toUpperCase();
     return `<button type="button" class="track-tile ${isAct ? 'active' : ''}" onclick="switchTrack('${id}')">
-      <div class="track-tile-top">
-        <b>${escapeHtml(tObj.name)} track</b>
-        <span class="pill ${isAct ? '' : 'neutral'}">${isAct ? `Active · ${p}%` : `${p}%`}</span>
+      <div class="track-tile-head">
+        <span class="track-dot td-${id}" aria-hidden="true">${escapeHtml(code)}</span>
+        <div class="track-tile-meta">
+          <b>${escapeHtml(tObj.name)}</b>
+          <span class="track-tile-sub">${subParts.join(' · ')}</span>
+        </div>
+        <span class="track-tile-pct">${p}%</span>
       </div>
-      <div class="track-tile-sub">${subParts.join(' · ')}</div>
       <div class="progress green"><i style="width:${p}%"></i></div>
     </button>`;
   }).join('');
@@ -485,6 +940,7 @@ function updateUI() {
     const p = total ? Math.round((done / total) * 100) : 0;
     return `<div class="mini-bar"><div class="mini-bar-top"><span>${escapeHtml(label)}</span><span>${done}/${total}</span></div><div class="progress green"><i style="width:${p}%"></i></div></div>`;
   }).join('');
+  renderDashboardAnalytics();
 
   // Dynamic Suggested Next Steps
   const nextIdx = tr.topics.findIndex((_, i) => !ts.progress[i]);
@@ -615,25 +1071,89 @@ function renderTopics() {
     const scorePill = best
       ? `<span class="pill ${best.correct === best.total ? 'green' : 'amber'}">Best ${best.correct}/${best.total}</span>`
       : '';
+    const isBookmarked = !!(ts.bookmarks && ts.bookmarks[i]);
+    const hasNote = !!(ts.personalNotes && ts.personalNotes[i]);
+    const bmPill = isBookmarked ? '<span class="pill amber">★ Saved</span>' : '';
+    const notePill = hasNote ? '<span class="pill neutral">Note</span>' : '';
     const docsUrl = tr.getDocsUrl(t);
     const ytQuery = tr.getYtQuery(t);
     const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(ytQuery)}`;
-    return `<article class="topic ${done ? 'done' : ''}">
+    return `<article class="topic ${done ? 'done' : ''} ${isBookmarked ? 'bookmarked' : ''}">
       <div class="topic-head">
         <h3>${i + 1}. ${escapeHtml(t.title)}</h3>
         ${done ? '<span class="pill green">Done ✓</span>' : `<span class="pill neutral">${escapeHtml(levelLabel)}</span>`}
       </div>
       <p>${escapeHtml(t.desc)}</p>
-      <div class="topic-meta">${diffPill}${timePill}${scorePill}</div>
+      <div class="topic-meta">${diffPill}${timePill}${scorePill}${bmPill}${notePill}</div>
       <div class="topic-actions">
         <button class="btn sm" type="button" onclick="openLesson(${i}, '${tr.id}')">Read notes</button>
         <button class="btn light sm" type="button" onclick="startTopicQuiz(${i}, '${tr.id}')">Topic quiz</button>
-        <a class="btn outline sm" target="_blank" rel="noopener noreferrer" href="${docsUrl}">${escapeHtml(tr.docsBtnLabel)}</a>
-        <a class="btn outline sm" target="_blank" rel="noopener noreferrer" href="${ytUrl}">YouTube ↗</a>
-        <button class="btn outline sm" type="button" onclick="copyText('${ytUrl}', 'Copied YouTube link — paste in a new tab!')" title="Copy YouTube search URL">Copy YT</button>
+      </div>
+      <div class="topic-links">
+        <span class="topic-link-group">
+          <a class="topic-link" target="_blank" rel="noopener noreferrer" href="${docsUrl}">${escapeHtml(tr.docsBtnLabel)}</a>
+          <button class="topic-copy-mini" type="button" onclick="copyText('${docsUrl}', 'Copied docs link — paste in a new browser tab!')" title="Copy docs URL">Copy</button>
+        </span>
+        <span class="topic-link-group">
+          <a class="topic-link" target="_blank" rel="noopener noreferrer" href="${ytUrl}">YouTube ↗</a>
+          <button class="topic-copy-mini" type="button" onclick="copyText('${ytUrl}', 'Copied YouTube link — paste in a new tab!')" title="Copy YouTube search URL">Copy</button>
+        </span>
       </div>
     </article>`;
   }).join('');
+}
+
+function getTrackLang(tr) {
+  if (tr && tr.lang) return tr.lang;
+  if (tr && (tr.id === 'python' || tr.id === 'dsa')) return 'python';
+  return 'python';
+}
+
+function updateModalBookmarkBtn() {
+  const btn = document.getElementById('modalBookmarkBtn');
+  if (!btn || currentModalTopic === null) return;
+  const ts = getTrackState(currentModalTrackId || state.activeTrack);
+  const on = !!(ts.bookmarks && ts.bookmarks[currentModalTopic]);
+  btn.textContent = on ? '★ Bookmarked' : '☆ Bookmark';
+  btn.className = on ? 'btn light sm' : 'btn outline sm';
+}
+
+function toggleTopicBookmark() {
+  if (currentModalTopic === null) return;
+  const ts = getTrackState(currentModalTrackId || state.activeTrack);
+  if (!ts.bookmarks) ts.bookmarks = {};
+  if (ts.bookmarks[currentModalTopic]) {
+    delete ts.bookmarks[currentModalTopic];
+    showToast('Bookmark removed');
+  } else {
+    ts.bookmarks[currentModalTopic] = true;
+    showToast('Topic bookmarked for revision ★');
+  }
+  saveState();
+  updateModalBookmarkBtn();
+  renderTopics();
+}
+
+function savePersonalNote() {
+  if (currentModalTopic === null) return;
+  const ts = getTrackState(currentModalTrackId || state.activeTrack);
+  if (!ts.personalNotes) ts.personalNotes = {};
+  const val = document.getElementById('personalNoteInput').value;
+  if (val.trim()) ts.personalNotes[currentModalTopic] = val;
+  else delete ts.personalNotes[currentModalTopic];
+  saveState();
+  const st = document.getElementById('personalNoteStatus');
+  if (st) st.textContent = val.trim() ? '(saved ✓)' : '(saved locally)';
+  renderTopics();
+}
+
+function runLessonInLab() {
+  if (currentModalTopic === null) return;
+  const tr = getTrack(currentModalTrackId || state.activeTrack);
+  const t = tr.topics[currentModalTopic];
+  if (!t || typeof loadIntoLab !== 'function') return;
+  closeLesson();
+  loadIntoLab(t.code, getTrackLang(tr));
 }
 
 // Interactive Lesson Modal
@@ -642,17 +1162,19 @@ function openLesson(i, trackId = state.activeTrack) {
     switchTrack(trackId, true);
   }
   const tr = getTrack(trackId);
+  const ts = getTrackState(tr.id);
   const t = tr.topics[i];
   if (!t) return;
   currentModalTrackId = tr.id;
   currentModalTopic = i;
 
+  const lang = getTrackLang(tr);
   const ytQuery = tr.getYtQuery(t);
   document.getElementById('modalLevel').textContent = `${tr.name} · ${tr.levelLabels[t.level] || t.level} · Topic ${i + 1} of ${tr.topics.length}`;
   document.getElementById('modalTitle').textContent = t.title;
   document.getElementById('modalSummary').textContent = t.desc;
 
-  // Show Time / Space / Difficulty bar when provided (DSA track)
+  // Show Time / Space / Difficulty bar when provided
   const compBar = document.getElementById('modalComplexityBar');
   if (t.time || t.space || t.difficulty) {
     const parts = [];
@@ -668,9 +1190,31 @@ function openLesson(i, trackId = state.activeTrack) {
   document.getElementById('modalBody').textContent = t.lesson;
   document.getElementById('modalNotes').innerHTML = (t.notes || []).map(n => `<li>${escapeHtml(n)}</li>`).join('');
   document.getElementById('modalCodeFilename').textContent = tr.codeFilename;
-  document.getElementById('modalCode').textContent = t.code;
+  const codeEl = document.getElementById('modalCode');
+  if (typeof highlightCode === 'function') codeEl.innerHTML = highlightCode(t.code, lang);
+  else codeEl.textContent = t.code;
   document.getElementById('modalOutput').textContent = t.output;
+
+  const runLabBtn = document.getElementById('runInLabBtn');
+  if (runLabBtn) runLabBtn.classList.toggle('hide', !['js', 'html', 'python'].includes(lang));
+
+  const prevBox = document.getElementById('modalHtmlPreviewBox');
+  const prevFrame = document.getElementById('modalHtmlPreview');
+  if (prevBox && prevFrame) {
+    if (lang === 'html') {
+      prevFrame.srcdoc = t.code;
+      prevBox.classList.remove('hide');
+    } else {
+      prevBox.classList.add('hide');
+      prevFrame.srcdoc = '';
+    }
+  }
+
   document.getElementById('modalTip').innerHTML = `<b>Pro tip:</b> ${escapeHtml(t.tip)}`;
+  const noteInput = document.getElementById('personalNoteInput');
+  if (noteInput) noteInput.value = (ts.personalNotes && ts.personalNotes[i]) || '';
+  const noteSt = document.getElementById('personalNoteStatus');
+  if (noteSt) noteSt.textContent = (ts.personalNotes && ts.personalNotes[i]) ? '(saved ✓)' : '(saved locally)';
 
   const docsLink = document.getElementById('modalDocsLink');
   docsLink.textContent = tr.docsModalLabel;
@@ -679,6 +1223,7 @@ function openLesson(i, trackId = state.activeTrack) {
   document.getElementById('modalYtQuery').textContent = ytQuery;
   document.getElementById('modalPrevBtn').disabled = i <= 0;
   document.getElementById('modalNextBtn').disabled = i >= tr.topics.length - 1;
+  updateModalBookmarkBtn();
   updateModalCompleteBtn();
   document.getElementById('lessonModal').classList.add('open');
 }
@@ -738,6 +1283,26 @@ function startQuizFromModal() {
   const trackId = currentModalTrackId || state.activeTrack;
   closeLesson();
   if (idx !== null) startTopicQuiz(idx, trackId);
+}
+
+function openPracticeFromModal() {
+  const idx = currentModalTopic;
+  const trackId = currentModalTrackId || state.activeTrack;
+  closeLesson();
+  if (trackId && TRACKS[trackId] && trackId !== state.activeTrack) {
+    switchTrack(trackId, true);
+  }
+  showPage('practice');
+  initPracticeFilters();
+  if (idx !== null) {
+    document.getElementById('practiceTopicFilter').value = String(idx);
+    const dfEl = document.getElementById('practiceDiffFilter');
+    if (dfEl) dfEl.value = 'all';
+    document.getElementById('practiceLevelFilter').value = 'all';
+    document.getElementById('practiceStatusFilter').value = 'all';
+    document.getElementById('practiceSearch').value = '';
+  }
+  renderPractice();
 }
 
 function closeLesson() {
@@ -817,9 +1382,12 @@ function renderQuizIdle() {
   document.getElementById('quizLabel').textContent = `${tr.shortName} practice`;
   document.getElementById('quizProgress').textContent = 'Ready';
   document.getElementById('quizProgressBar').style.width = '0%';
-  document.getElementById('questionText').textContent = `Choose a ${tr.name} quiz mode above and start practicing.`;
+  document.getElementById('questionText').textContent = `Choose a ${tr.name} quiz mode above and start practicing (${tr.questions.length} questions with worked solutions).`;
+  document.getElementById('questionCode').classList.add('hide');
   document.getElementById('options').innerHTML = '';
   document.getElementById('feedbackBox').classList.add('hide');
+  document.getElementById('solutionBox').classList.add('hide');
+  document.getElementById('quizReviewWrap').classList.add('hide');
   document.getElementById('studyQuizTopicBtn').classList.add('hide');
   document.getElementById('quizScoreText').textContent = 'Score: 0';
   document.getElementById('nextBtn').textContent = 'Start quiz';
@@ -837,11 +1405,15 @@ function beginQuiz() {
     indices = ts.missed.filter(idx => idx >= 0 && idx < tr.questions.length);
     if (!indices.length) {
       activeQuestions = [];
+      quizHistory = [];
       quizCompleted = false;
       document.getElementById('quizLabel').textContent = 'Review queue';
       document.getElementById('quizProgress').textContent = 'Empty';
       document.getElementById('questionText').textContent = `No missed ${tr.name} questions right now — nice work!`;
+      document.getElementById('questionCode').classList.add('hide');
       document.getElementById('options').innerHTML = '';
+      document.getElementById('solutionBox').classList.add('hide');
+      document.getElementById('quizReviewWrap').classList.add('hide');
       const fb = document.getElementById('feedbackBox');
       fb.textContent = 'Try a Quick 5 or topic quiz to keep practicing.';
       fb.className = 'feedback-box ok';
@@ -863,6 +1435,7 @@ function beginQuiz() {
   if (quizMode === 'quick10') indices = indices.slice(0, 10);
 
   activeQuestions = indices;
+  quizHistory = [];
   qIndex = 0;
   quizScore = 0;
   answered = false;
@@ -873,6 +1446,9 @@ function beginQuiz() {
 function renderQuestion() {
   const tr = getTrack();
   const fb = document.getElementById('feedbackBox');
+  const solBox = document.getElementById('solutionBox');
+  const codeEl = document.getElementById('questionCode');
+  const revWrap = document.getElementById('quizReviewWrap');
   const studyBtn = document.getElementById('studyQuizTopicBtn');
 
   if (qIndex >= activeQuestions.length) {
@@ -888,8 +1464,19 @@ function renderQuestion() {
   document.getElementById('quizProgress').textContent = `Question ${qIndex + 1} of ${activeQuestions.length}`;
   document.getElementById('quizProgressBar').style.width = `${(qIndex / activeQuestions.length) * 100}%`;
   document.getElementById('questionText').textContent = q[1];
+
+  if (q[6]) {
+    codeEl.textContent = q[6];
+    codeEl.classList.remove('hide');
+  } else {
+    codeEl.textContent = '';
+    codeEl.classList.add('hide');
+  }
+
   document.getElementById('quizScoreText').textContent = `Score: ${quizScore} / ${qIndex}`;
   fb.className = 'feedback-box hide';
+  solBox.classList.add('hide');
+  revWrap.classList.add('hide');
   studyBtn.classList.remove('hide');
 
   document.getElementById('options').innerHTML = q[2].map((opt, i) =>
@@ -910,6 +1497,8 @@ function chooseAnswer(choiceIdx) {
   const q = tr.questions[qIdx];
   const opts = [...document.querySelectorAll('#options .quiz-opt')];
   const fb = document.getElementById('feedbackBox');
+  const solBox = document.getElementById('solutionBox');
+  const solText = document.getElementById('solutionText');
 
   opts.forEach((btn, j) => {
     btn.disabled = true;
@@ -917,8 +1506,11 @@ function chooseAnswer(choiceIdx) {
     else if (j === choiceIdx && choiceIdx !== q[3]) btn.classList.add('wrong');
   });
 
+  const isCorrect = choiceIdx === q[3];
+  quizHistory.push({ qIdx, choiceIdx, correct: isCorrect });
+
   ts.attempts++;
-  if (choiceIdx === q[3]) {
+  if (isCorrect) {
     quizScore++;
     ts.correctTotal++;
     state.xp += 10;
@@ -931,6 +1523,13 @@ function chooseAnswer(choiceIdx) {
     fb.className = 'feedback-box bad';
   }
 
+  if (q[5]) {
+    solText.textContent = q[5];
+    solBox.classList.remove('hide');
+  } else {
+    solBox.classList.add('hide');
+  }
+
   saveState();
   initQuizSelect();
   document.getElementById('quizScoreText').textContent = `Score: ${quizScore} / ${qIndex + 1}`;
@@ -939,6 +1538,11 @@ function chooseAnswer(choiceIdx) {
   const nextBtn = document.getElementById('nextBtn');
   nextBtn.disabled = false;
   nextBtn.textContent = qIndex + 1 >= activeQuestions.length ? 'See results' : 'Next question →';
+}
+
+function copyCurrentSolution() {
+  const txt = document.getElementById('solutionText').textContent;
+  if (txt) copyText(txt, 'Copied worked solution!');
 }
 
 function finishQuiz() {
@@ -971,16 +1575,50 @@ function finishQuiz() {
   document.getElementById('quizProgress').textContent = `${pct}% accuracy`;
   document.getElementById('quizProgressBar').style.width = '100%';
   document.getElementById('questionText').textContent = `Quiz finished! You scored ${quizScore} out of ${total}.`;
+  document.getElementById('questionCode').classList.add('hide');
   document.getElementById('options').innerHTML = '';
+  document.getElementById('solutionBox').classList.add('hide');
   document.getElementById('studyQuizTopicBtn').classList.add('hide');
 
   const fb = document.getElementById('feedbackBox');
   fb.textContent = pct === 100
-    ? 'Perfect score! Awesome mastery of these concepts.'
+    ? 'Perfect score! Expand any question below to review its worked solution.'
     : pct >= 50
-      ? 'Solid progress! Missed questions were added to your Review queue.'
-      : 'Good warm-up! Open the lesson card to review, then try again.';
+      ? 'Solid progress! Missed questions are expanded below and added to your Review queue.'
+      : 'Good warm-up! Review the worked solutions below, then try again.';
   fb.className = pct >= 50 ? 'feedback-box ok' : 'feedback-box bad';
+
+  const revWrap = document.getElementById('quizReviewWrap');
+  const revList = document.getElementById('quizReviewList');
+  if (quizHistory.length) {
+    document.getElementById('quizReviewSub').textContent = `${quizScore} right · ${quizHistory.length - quizScore} to review`;
+    revList.innerHTML = quizHistory.map((item, idx) => {
+      const q = tr.questions[item.qIdx];
+      const userAns = q[2][item.choiceIdx];
+      const rightAns = q[2][q[3]];
+      const snippetHtml = q[6] ? `<pre>${escapeHtml(q[6])}</pre>` : '';
+      const solHtml = q[5] ? `<pre>${escapeHtml(q[5])}</pre>` : '';
+      const openAttr = (!item.correct || quizHistory.length <= 4) ? ' open' : '';
+      return `<details class="rev-item ${item.correct ? 'ok' : 'bad'}"${openAttr}>
+        <summary>
+          <span class="rev-q-title">${idx + 1}. ${escapeHtml(q[1])}</span>
+          <span class="pill ${item.correct ? 'green' : 'red'}">${item.correct ? 'Correct ✓' : 'Missed'}</span>
+        </summary>
+        <div class="rev-body">
+          ${snippetHtml}
+          <div class="rev-ans">
+            <span>Your answer: <b>${escapeHtml(userAns)}</b></span>
+            ${item.correct ? '' : `<span>Correct answer: <b>${escapeHtml(rightAns)}</b></span>`}
+          </div>
+          <div>${escapeHtml(q[4])}</div>
+          ${solHtml}
+        </div>
+      </details>`;
+    }).join('');
+    revWrap.classList.remove('hide');
+  } else {
+    revWrap.classList.add('hide');
+  }
 
   document.getElementById('nextBtn').disabled = false;
   document.getElementById('nextBtn').textContent = 'Try again';
@@ -1483,6 +2121,8 @@ function resetAllData() {
   selectedCalDate = dateKey();
   renderTopics();
   initQuizSelect();
+  initPracticeFilters();
+  renderPractice();
   renderQuizIdle();
   renderCalendar();
   updateNotifStatusUI();
@@ -1557,7 +2197,7 @@ function sendChat() {
       code = t.code;
     }
   } else if (s.includes('website') || s.includes('edit') || s.includes('how to use')) {
-    reply = 'LearnPath saves your progress, streaks, XP, reminders, and missed quiz questions right in your browser. Switch between Python and DSA anytime using the track switcher in the sidebar.';
+    reply = 'LearnPath saves your progress, streaks, XP, reminders, bookmarks, and personal notes locally in your browser. Switch across all 9 tracks (Python, DSA, SQL, Java, C++, HTML/CSS, JS, C, Git/Linux) using the sidebar dropdown, try live runners & DSA visualizers in Lab, and export JSON backups anytime from Profile.';
   } else if (s.includes('quiz') || s.includes('review')) {
     reply = `Open Practice quiz to pick Quick 5, Challenge 10, a single topic, or Review missed (${ts.missed.length} queued in ${tr.name}). Keys 1–4 and Enter work too.`;
   } else if (s.includes('streak') || s.includes('badge')) {
@@ -1606,6 +2246,254 @@ function openCheatLesson() {
   openLesson(note.topicIdx, tr.id);
 }
 
+// Important Practice Questions (non-quiz with full solutions)
+let practiceExpandAll = false;
+
+function initPracticeFilters() {
+  const tr = getTrack();
+  const sel = document.getElementById('practiceTopicFilter');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '<option value="all">All topics</option>' +
+    tr.topics.map((t, i) => `<option value="${i}">${i + 1}. ${escapeHtml(t.title)}</option>`).join('');
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function getDiffPillClass(diff) {
+  const d = String(diff || '').toLowerCase();
+  if (d === 'easy') return 'easy';
+  if (d === 'medium') return 'medium';
+  if (d === 'hard') return 'hard';
+  if (d === 'expert') return 'expert';
+  return 'neutral';
+}
+
+function getTagPillClass(tag) {
+  const t = String(tag || '').toLowerCase();
+  if (t === 'easy') return 'easy';
+  if (t === 'medium' || t === 'interview') return 'medium';
+  if (t === 'hard') return 'hard';
+  if (t === 'expert') return 'expert';
+  if (t === 'exam') return 'amber';
+  return 'neutral';
+}
+
+function printPracticePDF() {
+  if (practiceMockMode) {
+    window.print();
+    return;
+  }
+  const detailsEls = [...document.querySelectorAll('#practiceList details.imp-sol')];
+  const prevStates = detailsEls.map(el => el.open);
+  detailsEls.forEach(el => { el.open = true; });
+  const restore = () => {
+    detailsEls.forEach((el, i) => { el.open = prevStates[i]; });
+    window.removeEventListener('afterprint', restore);
+  };
+  window.addEventListener('afterprint', restore);
+  window.print();
+}
+
+function toggleAllPracticeSolutions() {
+  practiceExpandAll = !practiceExpandAll;
+  const btn = document.getElementById('toggleAllSolBtn');
+  if (btn) btn.textContent = practiceExpandAll ? 'Collapse all solutions' : 'Expand all solutions';
+  document.querySelectorAll('#practiceList details.imp-sol').forEach(el => {
+    el.open = practiceExpandAll;
+  });
+}
+
+function togglePracticeSolved(globalIdx) {
+  const ts = getTrackState();
+  const key = String(globalIdx);
+  if (ts.solvedPractice[key]) {
+    delete ts.solvedPractice[key];
+    state.xp = Math.max(0, state.xp - 10);
+    showToast('Marked as to practice');
+  } else {
+    ts.solvedPractice[key] = true;
+    state.xp += 10;
+    recordTodaySilent();
+    showToast('Question marked solved! (+10 XP)');
+  }
+  saveState();
+  renderPractice();
+  updateUI();
+}
+
+function copyPracticeCode(globalIdx) {
+  const tr = getTrack();
+  const item = (tr.importantQuestions || [])[globalIdx];
+  if (item && item.code) copyText(item.code, 'Copied solution code!');
+}
+
+let practiceMockMode = false;
+
+function toggleMockMode() {
+  practiceMockMode = !practiceMockMode;
+  const btn = document.getElementById('mockModeBtn');
+  if (btn) {
+    btn.textContent = practiceMockMode ? 'Exit mock mode' : 'Mock test mode';
+    btn.className = practiceMockMode ? 'btn sm' : 'btn light sm';
+  }
+  const sec = document.getElementById('practice');
+  if (sec) sec.classList.toggle('mock-mode', practiceMockMode);
+  renderPractice();
+  showToast(practiceMockMode ? 'Mock mode ON — solutions hidden (even when printing!)' : 'Solutions visible again');
+}
+
+function togglePracticeRevision(globalIdx) {
+  const ts = getTrackState();
+  if (!ts.practiceRevision) ts.practiceRevision = {};
+  const key = String(globalIdx);
+  if (ts.practiceRevision[key]) {
+    delete ts.practiceRevision[key];
+    showToast('Removed from revision list');
+  } else {
+    ts.practiceRevision[key] = true;
+    showToast('Flagged for revision ★');
+  }
+  saveState();
+  renderPractice();
+}
+
+function runPracticeInLab(globalIdx) {
+  const tr = getTrack();
+  const item = (tr.importantQuestions || [])[globalIdx];
+  if (item && item.code && typeof loadIntoLab === 'function') {
+    loadIntoLab(item.code, getTrackLang(tr));
+  }
+}
+
+function renderPractice() {
+  const tr = getTrack();
+  const ts = getTrackState();
+  const lang = getTrackLang(tr);
+  const canRun = ['js', 'html', 'python'].includes(lang);
+  const listAll = tr.importantQuestions || [];
+  const listEl = document.getElementById('practiceList');
+  if (!listEl) return;
+
+  const pdfBtn = document.getElementById('downloadPdfBtn');
+  if (pdfBtn) {
+    const file = `learnpath-${tr.id}-bank.pdf`;
+    pdfBtn.href = `downloads/${file}`;
+    pdfBtn.setAttribute('download', file);
+    pdfBtn.textContent = `Download ${tr.shortName} PDF`;
+  }
+
+  const solvedTotal = listAll.filter((_, i) => ts.solvedPractice[String(i)]).length;
+  const pct = listAll.length ? Math.round((solvedTotal / listAll.length) * 100) : 0;
+  document.getElementById('practiceProgressLabel').textContent = `${tr.name} practice progress`;
+  document.getElementById('practiceProgressText').textContent = `${solvedTotal} / ${listAll.length} solved`;
+  document.getElementById('practiceProgressBar').style.width = `${pct}%`;
+
+  const toggleBtn = document.getElementById('toggleAllSolBtn');
+  if (toggleBtn) toggleBtn.textContent = practiceExpandAll ? 'Collapse all solutions' : 'Expand all solutions';
+
+  const topicVal = document.getElementById('practiceTopicFilter').value || 'all';
+  const diffEl = document.getElementById('practiceDiffFilter');
+  const diffVal = diffEl ? (diffEl.value || 'all') : 'all';
+  const levelVal = document.getElementById('practiceLevelFilter').value || 'all';
+  const statusVal = document.getElementById('practiceStatusFilter').value || 'all';
+  const q = (document.getElementById('practiceSearch').value || '').trim().toLowerCase();
+
+  const filtered = listAll.map((item, idx) => ({ item, idx })).filter(({ item, idx }) => {
+    const topic = tr.topics[item.topicIdx];
+    if (!topic) return false;
+    if (topicVal !== 'all' && item.topicIdx !== Number(topicVal)) return false;
+    if (diffVal !== 'all' && (item.difficulty || '') !== diffVal) return false;
+    if (levelVal !== 'all' && topic.level !== levelVal) return false;
+    const isSolved = !!ts.solvedPractice[String(idx)];
+    const isRev = !!(ts.practiceRevision && ts.practiceRevision[String(idx)]);
+    if (statusVal === 'done' && !isSolved) return false;
+    if (statusVal === 'todo' && isSolved) return false;
+    if (statusVal === 'revision' && !isRev) return false;
+    if (q) {
+      const hay = [topic.title, item.q, item.approach, item.difficulty || '', item.tag || '', item.code || ''].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('practiceSummary').textContent = `${filtered.length} of ${listAll.length} ${tr.name} important questions`;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty-state">No practice questions match your filters. Try resetting filters or search.</div>`;
+    return;
+  }
+
+  const bannerHtml = practiceMockMode
+    ? `<div class="mock-banner">Mock Test Mode active — solutions are hidden for self-testing. Use "Print / Save PDF" for a questions-only test sheet!</div>`
+    : '';
+
+  // Group filtered items by topicIdx
+  const groups = new Map();
+  filtered.forEach(entry => {
+    const ti = entry.item.topicIdx;
+    if (!groups.has(ti)) groups.set(ti, []);
+    groups.get(ti).push(entry);
+  });
+
+  listEl.innerHTML = bannerHtml + [...groups.entries()].map(([ti, entries]) => {
+    const topic = tr.topics[ti];
+    const allForTopic = listAll.map((x, idx) => ({ x, idx })).filter(e => e.x.topicIdx === ti);
+    const doneForTopic = allForTopic.filter(e => ts.solvedPractice[String(e.idx)]).length;
+    const cardsHtml = entries.map(({ item, idx }) => {
+      const isSolved = !!ts.solvedPractice[String(idx)];
+      const isRev = !!(ts.practiceRevision && ts.practiceRevision[String(idx)]);
+      const diffLabel = item.difficulty || 'Practice';
+      const diffClass = getDiffPillClass(item.difficulty);
+      const showTag = item.tag && item.tag.toLowerCase() !== diffLabel.toLowerCase();
+      const tagHtml = showTag ? `<span class="pill ${getTagPillClass(item.tag)}">${escapeHtml(item.tag)}</span>` : '';
+      const outHtml = item.output ? `<div class="imp-out">Output: ${escapeHtml(item.output)}</div>` : '';
+      const hiCode = typeof highlightCode === 'function' ? highlightCode(item.code, lang) : escapeHtml(item.code);
+      const runHtml = canRun ? `<button type="button" class="sol-copy-btn" onclick="runPracticeInLab(${idx})">Run</button>` : '';
+      return `<article class="imp-card ${isSolved ? 'solved' : ''} ${isRev ? 'revision' : ''}">
+        <div class="imp-card-top">
+          <div class="imp-badges">
+            <span class="pill ${diffClass}">${escapeHtml(diffLabel)}</span>
+            ${tagHtml}
+          </div>
+          <div class="imp-act-btns">
+            <button type="button" class="star-btn ${isRev ? 'active' : ''}" onclick="togglePracticeRevision(${idx})" title="Flag for revision" aria-label="Toggle revision bookmark">${isRev ? '★' : '☆'}</button>
+            <button class="btn ${isSolved ? 'success' : 'outline'} sm" type="button" onclick="togglePracticeSolved(${idx})">${isSolved ? 'Solved ✓' : 'Mark solved'}</button>
+          </div>
+        </div>
+        <p class="imp-q">${escapeHtml(item.q)}</p>
+        <details class="imp-sol"${practiceExpandAll ? ' open' : ''}>
+          <summary>View solution</summary>
+          <div class="imp-sol-body">
+            <p class="imp-approach"><b>Approach:</b> ${escapeHtml(item.approach)}</p>
+            <div class="imp-code-wrap">
+              <div class="solution-head">
+                <span>${escapeHtml(tr.codeFilename)}</span>
+                <div style="display:flex;gap:5px">${runHtml}<button type="button" class="sol-copy-btn" onclick="copyPracticeCode(${idx})">Copy</button></div>
+              </div>
+              <pre>${hiCode}</pre>
+              ${outHtml}
+            </div>
+          </div>
+        </details>
+      </article>`;
+    }).join('');
+
+    return `<section class="imp-group">
+      <div class="imp-group-head">
+        <div class="imp-group-title">
+          <h3>${ti + 1}. ${escapeHtml(topic.title)}</h3>
+          <span class="pill ${doneForTopic === allForTopic.length ? 'green' : 'neutral'}">${doneForTopic}/${allForTopic.length} solved</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn outline sm" type="button" onclick="openLesson(${ti}, '${tr.id}')">Read notes</button>
+          <button class="btn light sm" type="button" onclick="startTopicQuiz(${ti}, '${tr.id}')">Topic quiz</button>
+        </div>
+      </div>
+      <div class="imp-cards">${cardsHtml}</div>
+    </section>`;
+  }).join('');
+}
+
 // Init
 applyTheme();
 selectedCalDate = dateKey();
@@ -1613,15 +2501,18 @@ renderTrackSwitcher();
 applyTrackLabels();
 applyProfileUI();
 initQuizSelect();
+initPracticeFilters();
 initReminderSelect();
 const remDateEl = document.getElementById('remDate');
 if (remDateEl) remDateEl.value = selectedCalDate;
 renderTopics();
+renderPractice();
 renderCalendar();
 updateNotifStatusUI();
 renderTutorChrome();
 renderQuickNotes(getTrack().defaultCheatKey);
 renderQuizIdle();
+if (typeof initLearnPathLab === 'function') initLearnPathLab();
 updateUI();
 clearChat();
 checkReminders();

@@ -1,0 +1,63 @@
+name: Verify LearnPath Tracks
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Syntax check all JS files
+        run: |
+          for f in app.js features.js data/*.js; do
+            node --check "$f"
+          done
+      - name: Validate track counts and Easy-Expert coverage
+        run: |
+          node -e '
+            const fs = require("fs"), vm = require("vm");
+            const ctx = { window: { LEARNPATH_TRACKS: {} } };
+            for (const f of fs.readdirSync("data").filter(x => x.endsWith(".js"))) {
+              vm.runInNewContext(fs.readFileSync("data/" + f, "utf8"), ctx);
+            }
+            const diffs = ["Easy", "Medium", "Hard", "Expert"];
+            for (const [id, tr] of Object.entries(ctx.window.LEARNPATH_TRACKS)) {
+              const n = tr.topics.length;
+              if (tr.questions.length !== n * 4) throw new Error(id + " quiz count mismatch");
+              if (tr.importantQuestions.length !== n * 4) throw new Error(id + " imp Q count mismatch");
+              for (let i = 0; i < n; i++) {
+                const got = tr.importantQuestions.filter(q => q.topicIdx === i).map(q => q.difficulty);
+                if (got.length !== 4 || diffs.some(d => !got.includes(d))) {
+                  throw new Error(id + " topic " + i + " missing difficulty");
+                }
+              }
+              console.log(id, n, "topics,", tr.questions.length, "quiz,", tr.importantQuestions.length, "imp Qs OK");
+            }
+          '
+      - name: Execute Python & DSA important-question snippets
+        run: |
+          node -e '
+            const fs = require("fs"), vm = require("vm"), cp = require("child_process");
+            const ctx = { window: { LEARNPATH_TRACKS: {} } };
+            vm.runInNewContext(fs.readFileSync("data/python.js", "utf8"), ctx);
+            vm.runInNewContext(fs.readFileSync("data/dsa.js", "utf8"), ctx);
+            for (const id of ["python", "dsa"]) {
+              for (const q of ctx.window.LEARNPATH_TRACKS[id].importantQuestions) {
+                const r = cp.spawnSync("python3", ["-c", q.code], { encoding: "utf8" });
+                if (r.status !== 0 || r.stdout.trim() !== q.output.trim()) {
+                  throw new Error(id + " mismatch: " + q.q);
+                }
+              }
+            }
+            console.log("Python & DSA snippets verified!");
+          '

@@ -3,22 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="LearnPath is an interactive Python and DSA learning workspace with structured notes, complexity breakdowns, practice quizzes, spaced-repetition review, streaks, and study reminders.">
-<title>LearnPath | Python &amp; DSA Learning Space</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236353d6'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='34' font-weight='800' fill='%23fff'%3EL%3C/text%3E%3C/svg%3E">
+<meta name="description" content="LearnPath is an interactive 9-track coding workspace covering Python, DSA, SQL, Java, C++, HTML/CSS, JavaScript, C, and Git/Linux with notes, quizzes, Easy-Expert questions, visualizers, and live runners.">
+<meta name="theme-color" content="#5570a8">
+<title>LearnPath | 9-Track Coding &amp; DSA Workspace</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235570a8'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='system-ui,sans-serif' font-size='34' font-weight='800' fill='%23fff'%3EL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="app">
+<div class="app dash-mode" id="appShell">
   <aside class="side" aria-label="Primary navigation">
     <div class="side-top-row">
       <div class="brand-row">
         <a class="brand" href="#dashboard" onclick="event.preventDefault();showPage('dashboard')">
-          <span class="brand-mark" aria-hidden="true">L</span>
+          <span class="lt-logo" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <rect x="3" y="4" width="11" height="20" rx="5.5" fill="#4b6ba8"/>
+              <circle cx="22.5" cy="10" r="5" fill="#df7f8e"/>
+              <rect x="17" y="18" width="11" height="10" rx="5" fill="#8fa2c9"/>
+            </svg>
+          </span>
           <span>Learn<span class="hl">Path</span></span>
         </a>
       </div>
-      <div class="track-switcher" id="trackSwitcher" role="tablist" aria-label="Learning track"></div>
+      <div class="track-switcher" id="trackSwitcher" aria-label="Learning track">
+        <label class="sr-only" for="trackSelect">Select learning track</label>
+        <select id="trackSelect" class="track-select" onchange="switchTrack(this.value)"></select>
+      </div>
     </div>
 
     <nav class="nav" id="mainNav">
@@ -35,6 +46,14 @@
         Practice quiz
         <span class="nav-badge hide" id="missedNavBadge">0</span>
       </button>
+      <button data-page="practice">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        Important Qs
+      </button>
+      <button data-page="lab">
+        <svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        Lab &amp; Visualizers
+      </button>
       <button data-page="streak">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         Calendar
@@ -47,11 +66,15 @@
     </nav>
 
     <div class="side-bottom">
-      <div class="side-note">
-        <b>Small steps, big progress.</b>
-        Switch between Python and DSA anytime — your streak and XP carry across both.
+      <div class="side-help-card">
+        <div class="help-img-wrap">
+          <img src="assets/help-spot.jpg" alt="" class="help-spot-img">
+        </div>
+        <b>Need help?</b>
+        <small>Stuck on any topic? Ask the offline tutor anytime.</small>
+        <button class="btn light sm" type="button" style="width:100%;border-radius:999px" onclick="showPage('tutor')">Open tutor</button>
       </div>
-      <button class="profile-btn" id="profileBtn" type="button" onclick="openProfileModal()" aria-label="Open profile and login info">
+      <button class="profile-btn side-prof-compact" id="profileBtn" type="button" onclick="openProfileModal()" aria-label="Open profile and login info">
         <span class="profile-mini-av" id="sideAvatar">L</span>
         <span class="profile-mini-info">
           <b id="sideProfileName">Set up profile</b>
@@ -59,25 +82,25 @@
         </span>
       </button>
       <button class="theme-btn" id="themeToggle" type="button" onclick="toggleTheme()" aria-label="Toggle color theme">
-        <span>Appearance</span>
+        <span id="themeIconText">Appearance</span>
         <span class="theme-pill" id="themeLabel">Light</span>
       </button>
     </div>
   </aside>
 
   <main class="main">
-    <header class="top">
+    <header class="top subpage-top">
       <div>
         <div class="eyebrow" id="pageEyebrow">Your personal learning space</div>
         <h1 id="pageTitle">Welcome back</h1>
-        <p class="sub" id="pageSub">Build Python &amp; DSA skills one concept at a time.</p>
+        <p class="sub" id="pageSub">Build skills across 9 tracks one concept at a time.</p>
       </div>
       <div class="top-right">
         <button class="bell-btn" id="bellBtn" type="button" onclick="showPage('streak')" aria-label="Study reminders and notifications" title="Study reminders">
           <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span class="bell-dot hide" id="bellCount">0</span>
         </button>
-        <div class="xp-chip" title="Total XP earned"><span class="xp-dot" aria-hidden="true"></span><span id="xpCount">0 XP</span></div>
+        <div class="xp-chip" title="Total XP earned"><span class="xp-dot" aria-hidden="true"></span><span id="xpCount" class="tabular">0 XP</span></div>
         <button class="avatar" id="headerAvatar" type="button" onclick="openProfileModal()" aria-label="Profile and login info" title="Profile &amp; greeting">L</button>
       </div>
     </header>
@@ -94,10 +117,66 @@
     </div>
 
     <!-- DASHBOARD -->
-    <section id="dashboard" class="page active" aria-labelledby="pageTitle">
-      <div class="tracks-overview" id="tracksOverview"></div>
+    <section id="dashboard" class="page active" aria-label="Dashboard">
+      <div class="dash-topbar">
+        <div class="dash-search-wrap">
+          <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+          <input type="search" id="globalDashSearch" placeholder="Search any topic across 9 tracks..." aria-label="Search topics across all tracks" oninput="handleDashSearch(this.value)" onfocus="handleDashSearch(this.value)">
+          <div class="dash-search-results hide" id="dashSearchResults"></div>
+        </div>
+        <div class="dash-date tabular" id="dashLiveDate">Monday, 21 Dec 2026</div>
+      </div>
 
-      <div class="grid-4">
+      <!-- Welcome Hero Card -->
+      <div class="lt-hero">
+        <div class="lt-hero-copy">
+          <h1 id="heroGreeting">Welcome back!</h1>
+          <p class="lt-hero-sub" id="heroSub">Pick up where you left off across Python, DSA, SQL, Java, C++, Web, JS, C &amp; Git.</p>
+          <div class="lt-hero-quote">
+            <span id="quoteText"></span>
+            <button type="button" class="lt-quote-btn" onclick="nextQuote()" title="Next quote" aria-label="Next quote">↻</button>
+          </div>
+          <div class="lt-hero-actions">
+            <button class="btn lt-pill-btn" type="button" id="heroResumeBtn" onclick="resumeActiveTopic()">Resume lesson</button>
+            <button class="btn outline sm lt-pill-outline" type="button" id="heroQuizBtn" onclick="startActiveNextQuiz()">Take quiz</button>
+          </div>
+        </div>
+        <div class="lt-hero-art" aria-hidden="true">
+          <img src="assets/hero-books.jpg" alt="" class="hero-books-img">
+        </div>
+      </div>
+
+      <!-- Featured 3 Gradient Track Cards + Expandable All 9 -->
+      <div class="lt-sec-head">
+        <h2>Tracks</h2>
+        <button class="lt-view-btn" type="button" id="toggleAllTracksBtn" onclick="toggleAllTracksGrid()">View All ›</button>
+      </div>
+      <div class="lt-featured-grid" id="ltFeaturedTracks"></div>
+      <div class="tracks-overview lt-all-tracks hide" id="tracksOverview"></div>
+
+      <!-- Clean Lessons Table Card -->
+      <div class="lt-sec-head">
+        <h2 id="ltLessonsTitle">Lessons</h2>
+        <button class="lt-view-btn" type="button" onclick="showPage('learn')">View All ›</button>
+      </div>
+      <div class="lt-table-card">
+        <table class="lt-table" aria-label="Upcoming and recent lessons">
+          <thead>
+            <tr>
+              <th>Track</th>
+              <th>Topic</th>
+              <th>Level</th>
+              <th>Difficulty</th>
+              <th>Action</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="ltLessonsBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Compact Stats Strip -->
+      <div class="grid-4" style="margin-top:16px">
         <div class="card stat">
           <div>
             <span class="stat-label">Topics completed</span>
@@ -132,11 +211,11 @@
         </div>
       </div>
 
-      <div class="section-head">
-        <h2>Your learning progress</h2>
-        <button class="btn light sm" type="button" onclick="showPage('learn')">Browse all topics →</button>
+      <!-- Progress & Heatmap -->
+      <div class="lt-sec-head">
+        <h2>Insights &amp; study heatmap</h2>
       </div>
-      <div class="card">
+      <div class="card" style="margin-bottom:14px">
         <div class="stat">
           <b id="progressCardTitle">Python topic completion</b>
           <span class="pill" id="completionText">0%</span>
@@ -145,8 +224,29 @@
         <small class="muted">Complete a lesson or score at least 50% on a topic quiz to mark it done.</small>
         <div class="mini-bars" id="levelBars"></div>
       </div>
+      <div class="analytics-grid">
+        <div class="card">
+          <div class="stat"><b>Important Qs by difficulty</b><span class="pill neutral" id="diffTotalPill">0 solved</span></div>
+          <div class="diff-bars" id="diffBreakdownBars"></div>
+          <div class="weak-strong" id="weakStrongBox"></div>
+        </div>
+        <div class="card hm-card">
+          <div class="stat"><b>12-week study heatmap</b><span class="muted tabular" id="heatmapSummary">0 active days</span></div>
+          <div class="hm-wrap">
+            <div class="hm-days" aria-hidden="true"><span></span><span>M</span><span></span><span>W</span><span></span><span>F</span><span></span></div>
+            <div class="hm-main">
+              <div class="hm-months" id="hmMonths"></div>
+              <div class="heatmap" id="studyHeatmap" aria-label="Study activity heatmap"></div>
+            </div>
+          </div>
+          <div class="heatmap-foot">
+            <span class="muted" style="margin-right:auto">Click any square to log studied</span>
+            <span class="muted">Less</span><i class="hm-cell"></i><i class="hm-cell l1"></i><i class="hm-cell l2"></i><span class="muted">Today</span>
+          </div>
+        </div>
+      </div>
 
-      <div class="section-head">
+      <div class="lt-sec-head">
         <h2>Suggested next steps</h2>
       </div>
       <div class="grid-3" id="nextStepsGrid"></div>
@@ -201,8 +301,23 @@
         </div>
         <div class="progress quiz-progress-bar"><i id="quizProgressBar" style="width:0%"></i></div>
         <h3 class="quiz-question" id="questionText">Pick a mode and click Start quiz.</h3>
+        <pre class="quiz-snippet hide" id="questionCode"></pre>
         <div id="options"></div>
         <div id="feedbackBox" class="feedback-box hide" role="status" aria-live="polite"></div>
+        <div id="solutionBox" class="solution-box hide">
+          <div class="solution-head">
+            <span>Worked solution</span>
+            <button type="button" class="sol-copy-btn" onclick="copyCurrentSolution()">Copy</button>
+          </div>
+          <pre id="solutionText"></pre>
+        </div>
+        <div id="quizReviewWrap" class="quiz-review-wrap hide">
+          <div class="quiz-review-head">
+            <b>Answers &amp; worked solutions</b>
+            <span class="muted" id="quizReviewSub">Tap any question to inspect its solution.</span>
+          </div>
+          <div id="quizReviewList" class="quiz-review-list"></div>
+        </div>
         <div class="quiz-foot">
           <span class="muted" id="quizScoreText">Score: 0</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -210,6 +325,125 @@
             <button id="nextBtn" class="btn" type="button" onclick="handleQuizAction()">Start quiz</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- IMPORTANT PRACTICE QUESTIONS -->
+    <section id="practice" class="page">
+      <div class="section-head" style="margin-top:0">
+        <div>
+          <h2 id="practiceSummary">84 important questions</h2>
+          <p class="sub" id="practiceSub">Easy to Expert exam &amp; interview questions grouped by topic with full worked solutions.</p>
+        </div>
+        <div class="practice-head-actions">
+          <button class="btn light sm" type="button" id="mockModeBtn" onclick="toggleMockMode()">Mock test mode</button>
+          <a class="btn light sm" id="downloadPdfBtn" href="downloads/learnpath-python-bank.pdf" download>Download Python PDF</a>
+          <button class="btn outline sm" type="button" onclick="printPracticePDF()">Print / Save PDF</button>
+          <button class="btn outline sm" type="button" id="toggleAllSolBtn" onclick="toggleAllPracticeSolutions()">Expand all solutions</button>
+        </div>
+      </div>
+
+      <div class="card practice-top-card">
+        <div class="stat">
+          <b id="practiceProgressLabel">Python practice progress</b>
+          <span class="pill" id="practiceProgressText">0 / 84 solved</span>
+        </div>
+        <div class="progress green"><i id="practiceProgressBar" style="width:0%"></i></div>
+        <div class="practice-filters" style="margin-top:12px">
+          <input type="search" id="practiceSearch" placeholder="Search questions or concepts..." aria-label="Search important questions" oninput="renderPractice()">
+          <select id="practiceTopicFilter" aria-label="Filter by topic" onchange="renderPractice()"></select>
+          <select id="practiceDiffFilter" aria-label="Filter by difficulty" onchange="renderPractice()">
+            <option value="all">All difficulty</option>
+            <option value="Easy">Easy</option>
+            <option value="Medium">Medium</option>
+            <option value="Hard">Hard</option>
+            <option value="Expert">Expert</option>
+          </select>
+          <select id="practiceLevelFilter" aria-label="Filter by level" onchange="renderPractice()"></select>
+          <select id="practiceStatusFilter" aria-label="Filter by practice status" onchange="renderPractice()">
+            <option value="all">All status</option>
+            <option value="todo">To practice</option>
+            <option value="revision">Needs revision ★</option>
+            <option value="done">Solved</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="practiceList" class="practice-list"></div>
+    </section>
+
+    <!-- LAB: VISUALIZERS & LIVE CODE RUNNER -->
+    <section id="lab" class="page">
+      <div class="card" style="margin-bottom:16px">
+        <div class="section-head" style="margin:0 0 10px">
+          <div>
+            <h2 style="margin:0;font-size:18px">Live code runner</h2>
+            <p class="sub" id="labLangNote">Executes JavaScript directly in your browser (zero setup).</p>
+          </div>
+          <div class="lab-lang-tabs" role="tablist">
+            <button type="button" class="lab-lang-btn active" data-lang="js" onclick="setLabLang('js')">JavaScript</button>
+            <button type="button" class="lab-lang-btn" data-lang="html" onclick="setLabLang('html')">HTML &amp; CSS</button>
+            <button type="button" class="lab-lang-btn" data-lang="python" onclick="setLabLang('python')">Python (Pyodide)</button>
+          </div>
+        </div>
+        <div class="lab-grid">
+          <div class="lab-pane">
+            <textarea id="labEditor" spellcheck="false" aria-label="Code editor"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button type="button" class="btn sm" id="labRunBtn" onclick="runLabCode()">Run JS</button>
+              <button type="button" class="btn outline sm" onclick="setLabLang(document.querySelector('.lab-lang-btn.active')?.dataset.lang || 'js')">Reset sample</button>
+            </div>
+          </div>
+          <div class="lab-pane">
+            <pre id="labOutput" class="lab-output">Output will appear here when you click Run.</pre>
+            <iframe id="labFrame" class="lab-frame hide" sandbox="allow-scripts" title="Live HTML preview"></iframe>
+          </div>
+        </div>
+      </div>
+
+      <div class="viz-grid">
+        <div class="card">
+          <div class="stat">
+            <div><h3 style="margin:0">Binary search stepper</h3><small class="muted">Watch lo, mid, hi halve the range in O(log n).</small></div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <input id="bsTarget" type="number" value="23" aria-label="Binary search target" style="width:68px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface)">
+              <button class="btn sm" type="button" onclick="bsStep()">Step</button>
+              <button class="btn outline sm" type="button" onclick="bsReset()">Reset</button>
+            </div>
+          </div>
+          <div class="viz-cells" id="bsCells"></div>
+          <div class="viz-status" id="bsStatus">Ready.</div>
+        </div>
+
+        <div class="card">
+          <div class="stat">
+            <div><h3 style="margin:0">Sorting bars</h3><small class="muted">Compare swaps step-by-step.</small></div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <select id="sortAlgo" onchange="sortReset()" style="padding:6px 8px;font-size:12.5px">
+                <option value="bubble">Bubble sort</option>
+                <option value="insertion">Insertion sort</option>
+              </select>
+              <button class="btn sm" type="button" onclick="sortStep()">Step</button>
+              <button class="btn light sm" type="button" onclick="sortPlay()">Play / Pause</button>
+              <button class="btn outline sm" type="button" onclick="sortReset()">Shuffle</button>
+            </div>
+          </div>
+          <div class="viz-bars" id="sortBars"></div>
+          <div class="viz-status" id="sortStatus">Ready.</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="stat">
+          <div><h3 style="margin:0">BFS vs DFS grid traversal</h3><small class="muted">Click cells to add/remove walls, then compare shortest path (BFS) vs depth-first (DFS).</small></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn sm" type="button" onclick="runGrid('bfs')">Run BFS</button>
+            <button class="btn light sm" type="button" onclick="runGrid('dfs')">Run DFS</button>
+            <button class="btn outline sm" type="button" onclick="gridClear()">Clear path</button>
+          </div>
+        </div>
+        <div class="graph-grid" id="graphGrid"></div>
+        <div class="viz-status" id="gridStatus">Click any cell to toggle walls, then run BFS or DFS.</div>
       </div>
     </section>
 
@@ -365,8 +599,45 @@
       </div>
     </section>
 
-    <footer>LearnPath · Interactive Python &amp; DSA learning workspace · Progress is saved locally in your browser.</footer>
+    <footer>LearnPath · 9-track interactive coding workspace · Progress is saved locally in your browser (export backups anytime in Profile).</footer>
   </main>
+
+  <aside class="right-rail" id="rightRail" aria-label="Profile, calendar and reminders">
+    <div class="rr-profile">
+      <div class="rr-avatar-ring">
+        <div class="rr-avatar" id="rrAvatar">L</div>
+      </div>
+      <b class="rr-name" id="rrName">Learner</b>
+      <small class="rr-role" id="rrRole">Student · 0 XP</small>
+      <button class="btn lt-pill-btn sm" type="button" onclick="openProfileModal()">Profile</button>
+    </div>
+
+    <div class="rr-cal">
+      <div class="rr-cal-head">
+        <button type="button" class="rr-cal-nav" onclick="shiftMiniMonth(-1)" aria-label="Previous month">‹</button>
+        <b id="rrMonthLabel">December 2026</b>
+        <button type="button" class="rr-cal-nav" onclick="shiftMiniMonth(1)" aria-label="Next month">›</button>
+      </div>
+      <div class="rr-cal-grid" id="rrCalendar"></div>
+    </div>
+
+    <div class="rr-rems">
+      <div class="rr-rems-head">
+        <b>Reminders</b>
+        <button type="button" class="rr-add-btn" onclick="showPage('streak')" title="Schedule reminder" aria-label="Schedule reminder">+</button>
+      </div>
+      <div class="rr-rem-list" id="rrReminders"></div>
+    </div>
+
+    <div class="rr-goal">
+      <div class="goal-card-top">
+        <b>Daily goal</b>
+        <span id="goalRatioText" class="tabular">0 / 1</span>
+      </div>
+      <div class="progress"><i id="goalBar" style="width:0%"></i></div>
+      <small id="goalHint" class="muted">Log 1 topic today to hit your goal.</small>
+    </div>
+  </aside>
 </div>
 
 <!-- Lesson Modal -->
@@ -377,7 +648,10 @@
         <span class="pill" id="modalLevel">Beginner</span>
         <h2 id="modalTitle">Topic title</h2>
       </div>
-      <button class="icon-close" type="button" onclick="closeLesson()" aria-label="Close lesson">×</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="btn outline sm" type="button" id="modalBookmarkBtn" onclick="toggleTopicBookmark()" aria-label="Bookmark topic">☆ Bookmark</button>
+        <button class="icon-close" type="button" onclick="closeLesson()" aria-label="Close lesson">×</button>
+      </div>
     </div>
     <p id="modalSummary" class="muted" style="margin:0 0 10px"></p>
     <div class="complexity-bar hide" id="modalComplexityBar"></div>
@@ -389,15 +663,27 @@
     <div class="code-panel">
       <div class="code-head">
         <span id="modalCodeFilename">example.py</span>
-        <button type="button" id="copyCodeBtn" onclick="copyLessonCode()">Copy code</button>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button type="button" id="runInLabBtn" class="hide" onclick="runLessonInLab()">Run in Lab</button>
+          <button type="button" id="copyCodeBtn" onclick="copyLessonCode()">Copy code</button>
+        </div>
       </div>
       <pre id="modalCode"></pre>
       <div class="output-box" id="modalOutput"></div>
     </div>
+    <div class="html-preview-box hide" id="modalHtmlPreviewBox">
+      <div class="notes-title">Live rendered preview</div>
+      <iframe id="modalHtmlPreview" class="html-preview-frame" sandbox="allow-scripts" title="Live HTML component preview"></iframe>
+    </div>
     <div class="tip-box" id="modalTip"></div>
+    <div class="personal-notes-box">
+      <label for="personalNoteInput"><b>My personal note</b> <span class="muted" id="personalNoteStatus">(saved locally)</span></label>
+      <textarea id="personalNoteInput" rows="2" placeholder="Jot down a shortcut, exam tip, or question to revisit..." oninput="savePersonalNote()"></textarea>
+    </div>
     <div class="modal-actions">
       <button class="btn" type="button" id="modalCompleteBtn" onclick="toggleCurrentLessonComplete()">Mark complete</button>
-      <button class="btn light" type="button" id="modalQuizBtn" onclick="startQuizFromModal()">Take topic quiz</button>
+      <button class="btn light" type="button" id="modalQuizBtn" onclick="startQuizFromModal()">Topic quiz</button>
+      <button class="btn outline sm" type="button" id="modalPracticeBtn" onclick="openPracticeFromModal()">Important Qs</button>
       <div class="modal-nav">
         <button class="btn outline sm" type="button" id="modalPrevBtn" onclick="stepLesson(-1)" aria-label="Previous topic">← Prev</button>
         <button class="btn outline sm" type="button" id="modalNextBtn" onclick="stepLesson(1)" aria-label="Next topic">Next →</button>
@@ -459,6 +745,17 @@
         <button class="btn outline sm" type="button" id="signOutBtn" onclick="clearProfile()">Sign out</button>
       </div>
     </form>
+    <div class="backup-box">
+      <b>Progress backup (JSON)</b>
+      <p class="muted" style="margin:2px 0 8px;font-size:12px">Export all 9 tracks, XP, streaks, notes, bookmarks, and reminders to move across devices or keep a safe copy.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn light sm" type="button" onclick="exportBackup()">Export backup (.json)</button>
+        <label class="btn outline sm" style="cursor:pointer">
+          Import backup
+          <input type="file" accept=".json,application/json" onchange="importBackup(event)" style="display:none">
+        </label>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -466,6 +763,14 @@
 
 <script src="data/python.js"></script>
 <script src="data/dsa.js"></script>
+<script src="data/sql.js"></script>
+<script src="data/java.js"></script>
+<script src="data/cpp.js"></script>
+<script src="data/web.js"></script>
+<script src="data/javascript.js"></script>
+<script src="data/c.js"></script>
+<script src="data/gitlinux.js"></script>
+<script src="features.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
